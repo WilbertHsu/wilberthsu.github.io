@@ -1,0 +1,17 @@
+:root{font:18px/1.5 system-ui;color:#153947;background:#f8f7f2;--green:#0d5760}
+*{box-sizing:border-box}body{margin:0}header{display:flex;align-items:center;gap:12px;padding:14px max(4%,env(safe-area-inset-left));background:#0d4d58;color:white}
+#status{margin-left:auto;font-size:14px}main{width:min(900px,95%);margin:auto;padding-bottom:env(safe-area-inset-bottom)}
+section,details{padding:clamp(14px,3vw,28px);margin:16px 0;background:white;border:1px solid #dde5e2;border-radius:20px}
+#download{padding:8px 14px;font-size:14px;overflow-wrap:anywhere}#message:empty{display:none}
+progress{width:100%;height:10px;accent-color:#168372}button,select,input{font:inherit;min-height:48px;padding:9px 16px;border-radius:13px;border:1px solid #bed1d2;margin:4px;background:#fff;color:inherit;touch-action:manipulation}
+button{font-weight:650;cursor:pointer}button[aria-pressed=true],.primary{background:var(--green);color:white;border-color:var(--green)}
+button:disabled{opacity:.55;cursor:auto}input{font-size:23px;max-width:95%;border:2px solid #407479}
+h1,h2,p{margin:.35em 0}h1{font-size:clamp(24px,4vw,35px)}h2{font-size:22px}small,#count,#availability{color:#496673}
+#words{max-height:130px;overflow:auto;line-height:2}#activities{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));margin-top:10px}
+#activities button{background:#e4f3ed;padding:20px 8px;border:0}#activities button:first-child{background:#ffe3a0}
+#practice{min-height:60vh;text-align:center}#practice img{max-width:90%;height:min(22vh,185px);object-fit:contain}
+nav{display:flex;justify-content:center;flex-wrap:wrap;align-items:center;gap:4px}summary{cursor:pointer;font-weight:bold}
+body:has(#practice:not([hidden])) :is(header,#download){display:none}
+#practice:not([hidden]){display:flex;flex-direction:column;justify-content:space-between;min-height:min(65vh,var(--screen,65vh));margin:4px auto;padding:10px;gap:6px}
+#practice article{font-size:23px}#practice button.primary{background:#f9be48;color:#183c46;border:none}
+@media(max-height:550px),(orientation:landscape){#practice img{height:min(21vh,115px)}#practice h1{font-size:23px;margin:0}#practice article{font-size:20px}#practice nav{gap:0}#practice button{margin:2px;padding:7px 12px}}
