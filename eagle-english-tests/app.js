@@ -509,12 +509,17 @@ function renderActiveQuestion(){
   }
   answer.hidden=!answer.childElementCount
   content.append(notice)
-  async function move(target){
+  async function move(target,focusAnswer=false){
     if(s.position!==index||index===target||attempt!==s) return
     media.stop()
     s.position=target
-    await saveProgress()
-    if(attempt===s) renderActiveQuestion()
+    const saved=saveProgress()
+    // Keep focus within the Next tap so iPad can open the on-screen keyboard.
+    if(!focusAnswer) await saved
+    if(attempt!==s) return
+    renderActiveQuestion()
+    if(focusAnswer) panel.querySelector('input')?.focus()
+    return saved
   }
   const prev=button('上一題',()=>move(index-1))
   prev.prepend(icon('left'))
@@ -523,7 +528,17 @@ function renderActiveQuestion(){
   const actions=el('div','',{className:'line'})
   if(review) actions.append(button('完成',exit))
   if(index+1<items.length){
-    const next=button('下一題',()=>move(index+1),'primary')
+    const spelling=q.kind==='dictation'||q.kind==='picture'
+    const next=button('下一題',()=>move(index+1,spelling),'primary')
+    const field=answer.querySelector('input')
+    if(spelling&&field){
+      field.enterKeyHint='next'
+      field.onkeydown=event=>{
+        if(event.key!=='Enter'||event.isComposing||event.keyCode===229) return
+        event.preventDefault()
+        if(!event.repeat) next.click()
+      }
+    }
     next.append(icon('right'))
     actions.append(next)
   }else if(!review) actions.append(button('完成並交卷評分',submitTest,'finish'))
