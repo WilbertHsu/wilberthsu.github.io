@@ -3,8 +3,8 @@ import { validPrompt, validText } from './practice.js'
 
 export const shell=['index.html','app.js','app.css','practice.js','media.js','manifest.webmanifest','sw.js',
   'storage.js','sync.js','icons/apple-touch-icon.png','icons/icon-192.png','icons/icon-512.png']
-export const version='2'
-const compatible=r=>r?.formatVersion===1&&r.workerProtocol===1&&['1',version].includes(r.appVersion)
+export const version='3'
+const compatible=r=>r?.formatVersion===1&&r.workerProtocol===1&&['1','2',version].includes(r.appVersion)
 const hashPattern=/^[a-f0-9]{64}$/
 const positive=n=>Number.isSafeInteger(n)&&n>0
 function requireValid(ok,detail='格式錯誤'){
@@ -32,8 +32,9 @@ export function validateRelease(r){
   for(const f of r.files){
     unique(paths,f.path)
     requireValid(Number.isSafeInteger(f.bytes)&&f.bytes>=0&&typeof f.sha256==='string'&&hashPattern.test(f.sha256))
-    const media=/^(audio|pictures)\/([a-f0-9]{64})\.(wav|mp3|jpg|png)$/.exec(f.path)
+    const media=/^(audio|pictures)\/([a-f0-9]{64})\.(wav|mp3|jpg|png|webp)$/.exec(f.path)
     requireValid(required.includes(f.path)||(media && (r.appVersion==='1'||media[1]==='pictures') && media[2]===f.sha256 &&
+      (media[3]!=='webp'||r.appVersion===version) &&
       (media[1]==='audio')===['wav','mp3'].includes(media[3])),'檔案路徑錯誤')
   }
   requireValid(required.every(path=>paths.has(path)),'缺少必要檔案')
@@ -211,7 +212,7 @@ export function synchronizer({db,cache,network=path=>fetch(base+path,{cache:'no-
       }else{
         const ext=f.path.split('.').pop()
         const type={html:'text/html',js:'text/javascript',css:'text/css',webmanifest:'application/manifest+json',
-          wav:'audio/wav',mp3:'audio/mpeg',jpg:'image/jpeg',png:'image/png'}[ext]
+          wav:'audio/wav',mp3:'audio/mpeg',jpg:'image/jpeg',png:'image/png',webp:'image/webp'}[ext]
         await cache.write(id,f,new Response(data,{headers:{'Content-Type':type}}))
         requireValid(await present(r,f),'無法讀回 '+f.path)
       }

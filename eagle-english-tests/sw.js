@@ -9,11 +9,11 @@ async function launchState(){
   const state=await db(['activation'],current,'readonly')
   if(!state.active || !navigator.onLine) return state
   const saved=await db(['releases'],tx=>tx.get('releases',state.active),'readonly')
-  // A cached v1 shell requires recordings and cannot stage a speech-only release.
+  // Cached v1 and v2 shells cannot validate WebP picture paths.
   // Use the normal verified update transaction before serving a fresh navigation.
-  if(saved?.appVersion!=='1') return state
+  if(!['1','2'].includes(saved?.appVersion)) return state
   const upgrade=async()=>{
-    const signal=AbortSignal.timeout(10000)
+    const signal=AbortSignal.timeout(30000)
     const sync=synchronizer({db,cache:cacheFiles(),protocol:async()=>1,
       network:path=>fetch(base+path,{cache:'no-store',redirect:'error',signal})})
     await sync.update()
