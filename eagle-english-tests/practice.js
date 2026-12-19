@@ -82,14 +82,33 @@ export function shuffle(items) {
   }
   return a
 }
+function outcome(p,answers,failures){
+  if(failures[p.promptId]==='skipped') return 'skipped'
+  const text=fold(answers[p.promptId]??'')
+  if(!text) return 'blank'
+  return p.answers.some(a=>fold(a)===text)?'correct':'wrong'
+}
+// Store the text seen in this attempt so later edits cannot change the review.
+export function reviewRows(items,s){
+  return items.map((q,index)=>{
+    const {lesson,kind,promptId}=q
+    const sentence=kind==='listening'?q.transcript:lesson.examples[0].text
+    return {index,promptId,kind,status:outcome(q,s.answers,s.failures),
+      word:lesson.spelling,translation:lesson.zhTW,answers:q.answers,answer:s.answers[promptId]??'',
+      options:kind==='definition'?s.definitionOptions?.[index]:q.choices,
+      prompt:kind==='definition'?q.clue:kind==='dictation'?speechText(q):sentence,
+      imageHash:q.imageHash,sentence}
+  })
+}
+export const mistakesOf=rows=>rows.filter(row=>row.status==='wrong'||row.status==='blank')
 export function grade(items,answers,failures) {
   let matched=0,graded=0,unavailable=0,unanswered=0
   for(const p of items){
-    if(failures[p.promptId]==='skipped'){unavailable++;continue}
+    const status=outcome(p,answers,failures)
+    if(status==='skipped'){unavailable++;continue}
     graded++
-    const text=fold(answers[p.promptId]??'')
-    if(!text) unanswered++
-    else if(p.answers.some(a=>fold(a)===text)) matched++
+    if(status==='blank') unanswered++
+    if(status==='correct') matched++
   }
   return {matched,graded,unavailable,unanswered,label:graded?matched+'/'+graded:'No score'}
 }

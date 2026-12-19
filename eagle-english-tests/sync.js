@@ -1,4 +1,4 @@
-import { current, interrupt, live, isMedia } from './storage.js'
+import { base, current, interrupt, live, isMedia } from './storage.js'
 import { validPrompt, validText } from './practice.js'
 
 export const shell=['index.html','app.js','app.css','practice.js','media.js','manifest.webmanifest','sw.js',
@@ -82,7 +82,7 @@ async function checked(response,f){
   if(data.length===f.bytes && await digest(data)===f.sha256) return data
 }
 const lock=['activation','sessions','downloads','releases']
-export function synchronizer({db,cache,network=path=>fetch('/'+path,{cache:'no-store',redirect:'error'}),
+export function synchronizer({db,cache,network=path=>fetch(base+path,{cache:'no-store',redirect:'error'}),
   quota=()=>navigator.storage?.estimate?.(),protocol,progress=()=>{},now=Date.now}){
   const read=(name,id)=>db([name],tx=>tx.get(name,id),'readonly')
   const pointers=()=>db(['activation'],current,'readonly')

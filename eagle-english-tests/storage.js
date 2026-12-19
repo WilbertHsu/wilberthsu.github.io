@@ -1,9 +1,18 @@
-export const databaseName='eagle-english'
-export const mediaCache='eagle-media'
-export const shellCache=id=>'eagle-shell-'+id
-export const scope=id=>'/__eagle/'+encodeURIComponent(id)+'/'
+// Use the real document/worker location. Cached modules live under __eagle/.
+export function sitePath(location){
+  if(!location) return '/'
+  if(location.hostname==='127.0.0.1'&&location.pathname==='/start/') return '/'
+  return new URL('.',location.href).pathname
+}
+export const base=sitePath(globalThis.location)
+const suffix=base==='/'?'':':'+base
+export const databaseName='eagle-english'+suffix
+export const mediaCache='eagle-media'+suffix
+const prefix=suffix?'eagle'+suffix+'shell-':'eagle-shell-'
+export const shellCache=id=>prefix+id
+export const scope=id=>base+'__eagle/'+encodeURIComponent(id)+'/'
 export const isMedia=f=>/^(audio|pictures)\//.test(f.path)
-export const fileKey=(id,f)=>isMedia(f)?'/'+f.path:scope(id)+f.path
+export const fileKey=(id,f)=>isMedia(f)?base+f.path:scope(id)+f.path
 export const cacheName=(id,f)=>isMedia(f)?mediaCache:shellCache(id)
 
 export function database(){
@@ -53,9 +62,9 @@ export function cacheFiles(){
     async write(id,f,response){await (await caches.open(cacheName(id,f))).put(fileKey(id,f),response)},
     async prune(ids,paths){
       for(const name of await caches.keys())
-        if(name.startsWith('eagle-shell-')&&!ids.has(name.slice('eagle-shell-'.length))) await caches.delete(name)
+        if(name.startsWith(prefix)&&!ids.has(name.slice(prefix.length))) await caches.delete(name)
       const media=await caches.open(mediaCache)
-      for(const req of await media.keys()) if(!paths.has(new URL(req.url).pathname.slice(1))) await media.delete(req)
+      for(const req of await media.keys()) if(!paths.has(new URL(req.url).pathname.slice(base.length))) await media.delete(req)
     }
   }
 }
@@ -105,14 +114,20 @@ export function attempts(db,ownerId=crypto.randomUUID(),now=Date.now){
       delete s.resumeState
       return store(tx,s)
     }),
-    submit:(attempt,result)=>write(async tx=>{
+    removeMistake:(attemptId,index)=>db(['scores'],async tx=>{
+      const score=await tx.get('scores',attemptId)
+      if(!score?.mistakes) return
+      score.mistakes=score.mistakes.filter(m=>m.index!==index)
+      await tx.put('scores',attemptId,score)
+    }),
+    submit:(attempt,result,mistakes=[])=>write(async tx=>{
       const id=attempt.attemptId
       const saved=await tx.get('scores',id)
       if(saved) return saved
       const s=await owned(tx,attempt)
       if(s.state!=='active'||s.activity==='review') throw Error('Invalid attempt')
       const {matched,graded,unavailable}=result
-      const score={attemptId:id,completed:now(),releaseId:s.releaseId,weeks:s.weeks,activity:s.activity,matched,graded,unavailable}
+      const score={attemptId:id,completed:now(),releaseId:s.releaseId,weeks:s.weeks,activity:s.activity,matched,graded,unavailable,mistakes}
       await tx.put('scores',id,score)
       s.state='results'
       await store(tx,s)

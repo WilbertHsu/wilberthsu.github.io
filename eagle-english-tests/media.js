@@ -26,7 +26,7 @@ export function player(read, synth=globalThis.speechSynthesis, Utterance=globalT
     if(url) URL.revokeObjectURL(url)
     url=null
   }
-  async function show(value,{image,speed=1,manual=false,onError,onVoice}={}) {
+  async function show(value,{image,speed=1,manual=false,onError,onVoice,onEnd}={}) {
     stop()
     const ticket=generation
     try {
@@ -40,7 +40,7 @@ export function player(read, synth=globalThis.speechSynthesis, Utterance=globalT
         u.rate=accent.rate*speed
         u.pitch=accent.pitch
         u.onstart=()=>{if(ticket===generation) onVoice?.(accent.label)}
-        u.onend=()=>{if(ticket===generation) utterance=null}
+        u.onend=()=>{if(ticket===generation){utterance=null;onEnd?.()}}
         u.onerror=()=>{
           if(ticket!==generation) return
           utterance=null

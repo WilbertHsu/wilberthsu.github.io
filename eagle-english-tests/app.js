@@ -1,6 +1,6 @@
-import { activities, select, grade, shuffle, blank, definitionChoices, speechText } from './practice.js'
+import { activities, select, grade, shuffle, blank, definitionChoices, speechText, reviewRows, mistakesOf } from './practice.js'
 import { player } from './media.js'
-import { database, attempts, cacheFiles, isMedia } from './storage.js'
+import { base, database, attempts, cacheFiles, isMedia } from './storage.js'
 import { synchronizer } from './sync.js'
 
 const $=id=>document.getElementById(id)
@@ -20,7 +20,61 @@ const media=player(async hash=>{
   const f=release.r.files.find(f=>isMedia(f)&&f.sha256===hash)
   return f && cache.read(release.id,f)
 })
+const art={
+  phones:'M3 15v-3a9 9 0 0 1 18 0v3M3 14h5v7H5a2 2 0 0 1-2-2zM21 14h-5v7h3a2 2 0 0 0 2-2z',
+  play:'M6 4v16l13-8z',
+  book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+  gear:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  ear:'M4 10a8 8 0 1 1 14 5q-3 2-4 5a4 4 0 0 1-7-2M8 10a4 4 0 1 1 8 0q0 2-2 3M8 10q4 2 2 5',
+  check:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7',
+  world:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-8 10 0 20 8-10 0-20',
+  list:'M3 6l2 2 3-4M3 16l2 2 3-4M11 6h10M11 16h10',
+  sliders:'M3 6h5m4 0h9M3 12h12m4 0h2M3 18h3m4 0h11M8 4v4M17 10v4M8 16v4',
+  right:'M3 12h18m-7-7 7 7-7 7',left:'M21 12H3m7-7-7 7 7 7',
+  speaker:'M2 9h4l6-5v16l-6-5H2zM16 8q4 4 0 8M19 5q6 7 0 14',
+  pencil:'M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4',
+  picture:'M3 4h18v16H3zM3 17l5-5 4 4 3-3 6 6M16 9h.1'
+}
+function icon(name){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  const path=document.createElementNS(svg.namespaceURI,'path')
+  svg.setAttribute('viewBox','0 0 24 24')
+  svg.setAttribute('aria-hidden','true')
+  path.setAttribute('d',art[name])
+  path.setAttribute('stroke','currentColor')
+  path.setAttribute('fill',name==='play'?'currentColor':'none')
+  path.setAttribute('stroke-width','2')
+  path.setAttribute('stroke-linecap','round')
+  path.setAttribute('stroke-linejoin','round')
+  svg.append(path)
+  return svg
+}
+for(const node of document.querySelectorAll('[data-icon]')) node.prepend(icon(node.dataset.icon))
+let mode='listening',view='test'
+const modes={
+  listening:['phones','英語聽力挑戰','系統將從選定的週次隨機挑選題目，以不同口音朗讀。請仔細聽句子，選出正確的對應單字。'],
+  definition:['book','讀定義選字挑戰','讀懂英文定義，從下方選項選出符合的單字。每題的干擾選項從整份題庫隨機抽取。'],
+  dictation:['pencil','英語聽寫挑戰','仔細聽單字和辨義句，再輸入正確的英文拼字。可以重播或放慢速度。'],
+  picture:['picture','看圖拼字挑戰','觀察圖片，輸入正確的英文單字。'],
+  review:['list','單字複習','依照課本順序，複習單字、中文意思、英文定義與例句。點選喇叭即可重聽。']
+}
+function heading(name,text){
+  const h=el('h2',text)
+  h.prepend(icon(name))
+  return h
+}
+function switchView(next){
+  view=next
+  home.hidden=next!=='test'||!release
+  panel.hidden=next!=='practice'
+  $('errors').hidden=next!=='errors'
+  $('nav-test').setAttribute('aria-pressed',next!=='errors')
+  $('nav-errors').setAttribute('aria-pressed',next==='errors')
+  $('download').hidden=next!=='test'||!!release&&!$('message').textContent
+  window.scrollTo(0,0)
+}
 function problem(e){
+  $('download').hidden=false
   $('message').textContent=e.message
   $('retry').hidden=false
   if(attempt) alert(e.message)
@@ -28,11 +82,13 @@ function problem(e){
 function progress({id,bytes,total}){
   $('meter').max=total||1
   $('meter').value=bytes
-  $('bytes').textContent=id+' · '+bytes.toLocaleString()+' / '+total.toLocaleString()+' bytes'
+  $('bytes').textContent=bytes.toLocaleString()+' / '+total.toLocaleString()+' bytes'
 }
+const workerURL=new URL(base+'sw.js',location.origin).href
+const controlled=()=>navigator.serviceWorker?.controller?.scriptURL===workerURL
 async function protocol(){
   const worker=navigator.serviceWorker?.controller
-  if(!worker) return 0
+  if(!controlled()) return 0
   return new Promise(resolve=>{
     const channel=new MessageChannel()
     const timer=setTimeout(()=>{channel.port1.close();resolve(0)},2500)
@@ -41,13 +97,13 @@ async function protocol(){
   })
 }
 const sync=synchronizer({db,cache,protocol,progress})
-const locked=fn=>navigator.locks?navigator.locks.request('eagle-update',fn):fn()
+const locked=fn=>navigator.locks?navigator.locks.request('eagle-update'+base,fn):fn()
 async function attemptsList(){
   const box=$('attempts')
   box.replaceChildren()
   for(const s of await sessions.list()){
     if(s.state!=='interrupted') continue
-    const row=el('section',activities[s.activity]+' · Week '+s.weeks.join(', '))
+    const row=el('section',activities[s.activity]+' · Week '+s.weeks.join(', '),{className:'card'})
     row.append(button('Resume · 繼續',async()=>{
       const saved=await sync.audit(s.releaseId)
       if(!saved?.bank) throw Error('請連線復原教材。')
@@ -61,9 +117,104 @@ async function attemptsList(){
     }))
     box.append(row)
   }
+  await scoreHistory()
+}
+async function scoreHistory(){
   const scores=await db(['scores'],tx=>tx.all('scores'),'readonly')
-  $('scores').replaceChildren(...scores.sort((a,b)=>b.completed-a.completed).map(s=>el('p',
-    new Date(s.completed).toLocaleDateString()+' · W'+s.weeks.join(', ')+' · '+activities[s.activity]+'　'+(s.graded?s.matched+'/'+s.graded:'No score'))))
+  scores.sort((a,b)=>b.completed-a.completed)
+  $('scores').replaceChildren(...scores.map(s=>el('p',
+    new Date(s.completed).toLocaleDateString()+' · W'+s.weeks.join(', ')+' · '+activities[s.activity]+'　'+(s.graded?s.matched+'/'+s.graded:'不計分'))))
+  if(!scores.length) $('scores').textContent='尚無練習紀錄'
+  const count=scores.reduce((n,s)=>n+(s.mistakes?.length??0),0)
+  $('error-count').hidden=!count
+  $('error-count').textContent=count
+  return {scores,count}
+}
+function highlight(text,word){
+  const p=el('p',text)
+  const i=text.toLowerCase().indexOf(word.toLowerCase())
+  if(i>=0) p.replaceChildren(text.slice(0,i),el('u',text.slice(i,i+word.length)),text.slice(i+word.length))
+  return p
+}
+function reviewCard(row,score){
+  const wrong=row.status==='wrong'||row.status==='blank'
+  const card=el('article','',{className:'review '+row.status})
+  if(score) card.append(el('small',new Date(score.completed).toLocaleString()+' · Week '+score.weeks.join(', ')+' · '+activities[row.kind]))
+  const top=el('div','',{className:'actions'})
+  const title=el('div','',{className:'line'})
+  title.append(el('span',row.index+1,{className:'num'}),el('h3',row.word),el('span',row.translation,{className:'tag'}),
+    el('b',({wrong:'✕ 答錯',correct:'✓ 答對',blank:'✕ 未作答',skipped:'已跳過'})[row.status]))
+  const tools=el('div','',{className:'line'})
+  const notice=el('div','',{className:'notice',role:'status'})
+  const replay=button(row.kind==='dictation'?'重聽題目':'重聽原句',async()=>{
+    const text=row.kind==='dictation'?row.prompt:row.sentence
+    const fail=()=>{notice.textContent='無法朗讀，請確認已安裝英文語音。'}
+    notice.textContent=''
+    if(await media.show(text,{speed,manual:true,onError:fail})==='failed') fail()
+  })
+  replay.prepend(icon('speaker'))
+  tools.append(replay)
+  if(score) tools.append(button('刪除',async()=>{
+    if(!confirm('刪除「'+row.word+'」這一筆錯題？原測驗成績會保留。')) return
+    await sessions.removeMistake(score.attemptId,row.index)
+    media.stop()
+    await renderErrors()
+  },'remove'))
+  top.append(title,tools)
+  card.append(top)
+  if(row.imageHash){
+    const img=el('img','',{alt:row.word,loading:'lazy'})
+    const source=score?.releaseId??attempt.releaseId
+    db(['releases'],tx=>tx.get('releases',source),'readonly').then(async manifest=>{
+      const file=manifest?.files.find(f=>f.sha256===row.imageHash&&f.path.startsWith('pictures/'))
+      const data=file&&await cache.read(source,file)
+      if(!data?.ok) return
+      const blob=await data.blob()
+      if(!card.isConnected) return
+      img.onload=img.onerror=()=>URL.revokeObjectURL(img.src)
+      img.src=URL.createObjectURL(blob)
+      top.after(img)
+    }).catch(()=>{})
+  }
+  card.append(highlight(row.prompt,row.answers[0]))
+  const detail=el('div','',{className:'line'})
+  if(row.status!=='skipped') detail.append(el('b','你的答案　'+(row.answer?.trim()||'未作答')))
+  if(wrong||row.status==='skipped') detail.append(el('b','正確答案　'+row.answers.join(' / '),{className:'right'}))
+  if(row.options) detail.append(el('small','所有選項　'+row.options.join(' / ')))
+  card.append(detail,notice)
+  return card
+}
+async function renderErrors(){
+  const {scores,count}=await scoreHistory()
+  $('summary').textContent=count?'共 '+count+' 筆錯題，依作答時間由新到舊排列。刪除單筆紀錄會保留原始成績。':'目前沒有錯題。交卷後，答錯及未作答的題目會保存在這台裝置上。'
+  $('error-list').replaceChildren(...scores.flatMap(score=>(score.mistakes??[]).map(row=>reviewCard(row,score))))
+}
+async function navigate(next){
+  if(attempt&&!(await exit())) return
+  media.stop()
+  switchView(next)
+  if(next==='errors') await renderErrors()
+}
+$('brand').onclick=$('nav-test').onclick=handle(()=>navigate('test'))
+$('nav-errors').onclick=handle(()=>navigate('errors'))
+$('settings').onclick=handle(async()=>{await scoreHistory();$('preferences').showModal()})
+$('close').onclick=()=>$('preferences').close()
+function results(s){
+  const score=grade(items,s.answers,s.failures)
+  const percent=score.graded?Math.round(100*score.matched/score.graded):null
+  const banner=el('div','',{className:'card score'})
+  const title=percent===null?'本次沒有可計分的題目':percent>=85?'表現太棒了！測驗完成':percent>=60?'不錯喔！繼續保持練習':'再接再厲！一起檢討錯題'
+  const actions=el('div','',{className:'line'})
+  actions.append(button('再測驗一次',async()=>{
+    const kind=s.activity
+    if(await exit()) {mode=kind;await startTest(kind)}
+  },'primary'),button('錯誤回收區',()=>navigate('errors')))
+  banner.append(el('div',percent===null?'—':percent+'%',{className:'mark '+(percent>=85?'':percent>=60?'mid':'low')}),
+    el('h2',title),el('p','共 '+items.length+' 題，答對 '+score.matched+' 題 · 答錯 '+(score.graded-score.matched-score.unanswered)+' 題 · 未作答 '+score.unanswered+' 題 · 跳過 '+score.unavailable+' 題'),actions)
+  const list=el('div','',{id:'results-list',className:'reviews'})
+  list.append(...reviewRows(items,s).map(row=>reviewCard(row)))
+  panel.replaceChildren(banner,heading('list','詳細題號檢討 (Review Questions)'),list)
+  scoreHistory().catch(problem)
 }
 function restore(saved,s){
   const group=select(saved.bank,s.weeks).groups[s.activity]
@@ -79,7 +230,7 @@ async function show(saved){
   progress(saved)
   const ready=saved.complete&&await protocol()===1
   if(attempt) return
-  $('status').textContent=ready?(installed?'Ready offline':'Safari 已下載'):'尚未完成離線準備'
+  $('status').textContent=ready?(installed?'Ready offline':'教材已下載'):'尚未完成離線準備'
   if(!ready) {
     $('retry').hidden=false
     if(!$('message').textContent) $('message').textContent='Connect to finish downloading · 請連線補齊檔案。'
@@ -87,7 +238,9 @@ async function show(saved){
     $('message').textContent=''
     $('retry').hidden=true
   }
-  home.hidden=false
+  $('offline').textContent=$('status').textContent+' · '+$('bytes').textContent
+  $('download').hidden=view!=='test'||(ready&&!$('message').textContent)
+  home.hidden=view!=='test'
   const choices=[...new Set(saved.bank.flatMap(l=>l.occurrences.map(o=>o.week)))].sort((a,b)=>a-b)
   weeks=weeks.filter(w=>choices.includes(w))
   if(!weeks.length) weeks=[...choices]
@@ -105,20 +258,35 @@ async function show(saved){
     }
     $('weeks').replaceChildren(...buttons)
     const {groups,entries,spellings}=select(saved.bank,weeks,h=>saved.available.has(h))
-    const all=select(saved.bank,weeks)
-    $('count').textContent='課本 '+entries+' 筆 · '+spellings+' 個拼字'
+    const names=Object.keys(modes)
+    if(!groups[mode].length) mode=names.find(k=>groups[k].length)??'review'
     $('words').textContent=saved.bank.filter(l=>l.occurrences.some(o=>weeks.includes(o.week))).map(l=>l.spelling).join('　')
-    $('activities').replaceChildren(...Object.entries(activities).map(([k,name])=>{
+    $('activities').replaceChildren(...names.map(k=>{
       const n=groups[k].length
-      const b=button(name+' · '+n+(n<all.groups[k].length?'（缺檔）':''),()=>startTest(k))
+      const b=button(activities[k],()=>{mode=k;choose()},'mode')
+      b.prepend(icon(modes[k][0]))
+      b.append(el('small',n?n+(k==='review'?' 個單字':' 題'):'尚無教材'))
       b.disabled=!n
+      b.setAttribute('aria-pressed',mode===k)
       return b
     }))
-    $('availability').textContent=Object.values(groups).some(a=>!a.length)?'0 題表示尚無可用的教材。請改選週次、練習方式或連線重試。':''
+    const review=mode==='review'
+    const n=review?groups[mode].length:Math.min(Number($('limit').value),groups[mode].length)
+    $('limit').disabled=review
+    $('badge').textContent=review?'VOCABULARY REVIEW':n+' QUESTIONS TEST'
+    $('headline').textContent='準備開始'+modes[mode][1]
+    $('intro').textContent=modes[mode][2]
+    $('quantity').replaceChildren(icon('check'),review?'複習 '+n+' 個單字':'一次測驗 '+n+' 題')
+    $('count').replaceChildren('課本 '+entries+' 筆 · 共 ',el('b',spellings+' 個拼字'),review?' · 依序複習':' · 隨機出題 '+n+' 題')
+    $('start').disabled=!n
+    $('start').querySelector('span').textContent=review?'開始複習':'開始測驗 ('+n+' 題)'
+    $('availability').textContent=n?'':'目前沒有可用題目，請改選週次。'
   }
+  $('limit').onchange=choose
   choose()
   await attemptsList()
 }
+$('start').onclick=handle(()=>startTest(mode))
 async function refresh(){
   if(updating) return
   updating=true
@@ -145,7 +313,10 @@ async function refresh(){
     $('retry').hidden=false
     if(!release) $('status').textContent='需要連線'
     else if(!attempt) await show(await sync.audit(release.id))
-  }finally{updating=false}
+  }finally{
+    updating=false
+    $('download').hidden=view!=='test'||!!release&&!$('message').textContent
+  }
 }
 async function startTest(kind){
   if(attempt||starting) return
@@ -181,117 +352,180 @@ function saveProgress(){
 function suspend(){
   media.stop()
   attempt=null
-  panel.hidden=true
-  home.hidden=false
-  refresh().catch(problem)
+  switchView('test')
+  return refresh().catch(problem)
 }
 async function exit(){
   const s=attempt
   if(s.state==='active' && s.activity!=='review'&&!confirm('結束並放棄未交卷的答案？')) return
   await saving.catch(()=>{})
   await sessions.end(s)
-  suspend()
+  await suspend()
+  return true
 }
 async function submitTest(){
   const s=attempt
   const result=grade(items,s.answers,s.failures)
   if(result.unanswered&&!confirm('還有 '+result.unanswered+' 題尚未作答，確定交卷嗎？')) return
-  await saveProgress()
-  await sessions.submit(s,result)
-  s.state='results'
-  renderActiveQuestion()
+  media.stop()
+  panel.inert=true
+  try{
+    await saveProgress()
+    await sessions.submit(s,result,mistakesOf(reviewRows(items,s)))
+    s.state='results'
+    if(s===attempt) renderActiveQuestion()
+  }finally{panel.inert=false}
 }
 function renderActiveQuestion(){
   media.stop()
-  const s=attempt, index=s.position, q=items[index], id=q.promptId
-  const results=s.state==='results', review=q.kind==='review'
-  home.hidden=true
-  panel.hidden=false
-  const controls=el('nav'), content=el('article'), bottom=el('nav')
-  const rate=el('select','',{'ariaLabel':'播放速度'})
-  for(const n of [0.65,0.8,1,1.2]) rate.append(new Option(n+'×',n,false,n===speed))
-  rate.onchange=()=>speed=Number(rate.value)
-  controls.append(button('首頁',exit),el('b',activities[q.kind]+'　'+(index+1)+' / '+items.length),rate)
-  panel.replaceChildren(controls,el('progress','',{max:items.length,value:index+1}),content,bottom)
-  if(results){
-    const score=grade(items,s.answers,s.failures)
-    content.append(el('h1',score.label+' · 跳過 '+score.unavailable+' 題'))
-    if(!score.graded) content.append(el('p','請檢查圖片或裝置的英文語音。'))
-  }
-  const notice=el('div')
-  const showMedia=async(source,manual=false,image)=>{
+  const s=attempt,index=s.position,q=items[index],id=q.promptId
+  switchView('practice')
+  if(s.state==='results') return results(s)
+  const review=q.kind==='review',listening=q.kind==='listening',skipped=s.failures[id]==='skipped'
+  const controls=el('div','',{className:'card progress'})
+  const info=el('div','',{className:'line'})
+  const close=button('✕',exit,'close')
+  close.setAttribute('aria-label','離開練習')
+  const counter=el('div')
+  const accent=el('span',listening||q.kind==='dictation'||review?'隨機口音':activities[q.kind],{className:'tag'})
+  const instruction={listening:'請聽句子並選出目標單字',dictation:'請聽發音並拼出單字',definition:'請讀英文定義並選出單字',picture:'請看圖並拼出單字',review:'單字複習'}
+  counter.append(el('span','題目 '+(index+1)+' / '+items.length,{className:'pill'}),accent,el('b',instruction[q.kind]))
+  info.append(close,counter)
+  const numbers=el('div','',{className:'numbers'})
+  items.forEach((item,i)=>{
+    const b=button(String(i+1),()=>move(i),s.answers[item.promptId]?.trim()?'answered':'')
+    b.setAttribute('aria-current',i===index)
+    b.title='第 '+(i+1)+' 題'
+    numbers.append(b)
+  })
+  controls.append(info,numbers)
+  const content=el('article','',{className:'card player'})
+  const answer=el('div'),bottom=el('div','',{className:'card actions bottom'})
+  panel.replaceChildren(controls,content,answer,bottom)
+  numbers.scrollLeft=numbers.children[index].offsetLeft-numbers.offsetLeft-numbers.clientWidth/2
+  const notice=el('div','',{className:'notice',role:'status'})
+  const quiet=()=>content.classList.remove('playing')
+  async function showMedia(source,manual=false,image){
+    quiet()
     notice.replaceChildren()
     const status=value=>{
-      if(!content.isConnected || value==='cancelled') return
-      if(value==='play'){notice.textContent='請點 Play 播放。';return}
+      if(!content.isConnected||value==='cancelled') return
+      if(value==='play'){quiet();notice.textContent='請點喇叭播放。';return}
       if(value==='failed'){
-        if(!results){s.failures[id]='failed';saveProgress()}
+        quiet()
+        s.failures[id]='failed'
+        saveProgress()
         notice.replaceChildren(el('span',image?'圖片無法使用。':'無法朗讀，請確認裝置已安裝英文語音。'),
-          button('Retry',()=>showMedia(source,true,image)))
-        if(!review&&!results) notice.append(button('Skip',async()=>{
+          button('重試',()=>showMedia(source,true,image)))
+        if(!review) notice.append(button('跳過',async()=>{
           s.failures[id]='skipped'
           await saveProgress()
-          if(index+1<items.length) await move(1)
+          if(index+1<items.length) await move(index+1)
           else renderActiveQuestion()
         }))
-      }else if(!results && s.failures[id]==='failed'){delete s.failures[id];saveProgress()}
+      }else if(s.failures[id]==='failed'){delete s.failures[id];saveProgress()}
     }
-    status(await media.show(source,{manual,speed,image,onError:status,onVoice:label=>notice.textContent=label+'發音'}))
+    status(await media.show(source,{manual,speed,image,onError:status,onEnd:quiet,onVoice:label=>{
+      content.classList.add('playing')
+      accent.textContent=label+'發音'
+    }}))
   }
-  const play=(text,name='▶ Play')=>button(name,()=>showMedia(text,true))
-  const skipped=s.failures[id]==='skipped'
+  function audio(text){
+    const wave=el('div','',{className:'wave'})
+    for(let i=0;i<5;i++)wave.append(el('i'))
+    const play=button('',()=>showMedia(text,true),'primary listen')
+    play.append(icon('speaker'))
+    play.setAttribute('aria-label','播放題目')
+    const speeds=el('div','播放速度',{className:'speeds'})
+    for(const rate of [.75,1,1.25]){
+      const b=button(rate.toFixed(rate===1?1:2)+'×',()=>{
+        speed=rate
+        for(const other of speeds.children) other.setAttribute('aria-pressed',other===b)
+        return showMedia(text,true)
+      })
+      b.setAttribute('aria-pressed',speed===rate)
+      speeds.append(b)
+    }
+    content.append(wave,play,speeds)
+  }
   if(review){
     const l=q.lesson
-    content.append(el('h1',l.spelling+' · '+l.zhTW),play(l.spelling),el('p',l.definition))
-    for(const e of l.examples) content.append(el('p',e.text),play(e.text,'▶ 例句'))
+    content.append(el('h2',l.spelling+' · '+l.zhTW))
+    audio(l.spelling)
+    content.append(el('p',l.definition))
+    for(const e of l.examples) content.append(el('p',e.text),button('▶ 朗讀例句',()=>showMedia(e.text,true)))
   }else if(skipped){
     content.append(el('p','已跳過，不計分。'))
   }else{
+    const prompt=el('div','',{className:'prompt'})
+    const question=el('p')
+    function fillBlank(){
+      const [before,after]=blank(q).split('＿＿＿＿')
+      question.replaceChildren(before,el('u',s.answers[id]||'＿＿＿＿'),after)
+    }
     if(q.kind==='picture'){
       const image=el('img','',{alt:'Name this picture'})
-      content.append(image,el('h1','Write the name for this picture.'))
+      content.append(image,el('h2','Write the name for this picture.'))
       showMedia(q.imageHash,true,image)
-    }else if(q.kind==='definition') content.append(el('h1',q.clue))
-    else{
+    }else if(q.kind==='definition'){
+      content.append(el('small','英文定義 (Definition)'),el('h2',q.clue))
+    }else{
       const text=speechText(q)
-      content.append(el('h1',q.kind==='listening'?blank(q):'Write the word you hear.'),play(text))
+      audio(text)
+      if(listening) fillBlank()
+      else question.textContent='Write the word you hear.'
+      prompt.append(el('small',listening?'聽力句子（單字填空）':'聽寫練習'),question)
+      content.append(prompt)
       showMedia(text)
     }
-    if(results) content.append(el('p','你的答案　'+(s.answers[id]||'—')),el('b','正解　'+q.answers.join(' / ')))
-    else if(q.kind==='listening'||q.kind==='definition'){
-      const row=el('nav')
-      const choices=q.kind==='listening'?q.choices:
-        (s.definitionOptions?.[index]??(q.choices??=definitionChoices(q,release.bank)))
-      for(const choice of choices){
+    function record(value){
+      s.answers[id]=value
+      numbers.children[index].classList.toggle('answered',!!value.trim())
+      saveProgress()
+    }
+    if(listening||q.kind==='definition'){
+      const row=el('div','',{className:'options'})
+      const choices=listening?q.choices:(s.definitionOptions?.[index]??(q.choices??=definitionChoices(q,release.bank)))
+      for(const [i,choice] of choices.entries()){
         const b=button(choice,()=>{
-          s.answers[id]=choice
+          record(choice)
+          if(listening) fillBlank()
           for(const other of row.children) other.setAttribute('aria-pressed',other===b)
-          saveProgress()
         })
+        b.dataset.letter=String.fromCharCode(65+i)
         b.setAttribute('aria-pressed',s.answers[id]===choice)
         row.append(b)
       }
-      content.append(row)
+      answer.append(el('div',listening?'請選擇句子中包含的單字':'請選擇符合定義的單字',{className:'question-label'}),row)
     }else{
-      const field=el('input','',{lang:'en',autocomplete:'off',spellcheck:false,autocapitalize:'none',value:s.answers[id]??''})
+      const field=el('input','',{lang:'en',autocomplete:'off',spellcheck:false,autocapitalize:'none',value:s.answers[id]??'',placeholder:'請輸入英文單字'})
       field.setAttribute('autocorrect','off')
       field.setAttribute('aria-label','Your answer')
-      field.oninput=()=>{s.answers[id]=field.value;saveProgress()}
-      content.append(el('div'),field)
+      field.oninput=()=>record(field.value)
+      answer.append(field)
     }
   }
+  answer.hidden=!answer.childElementCount
   content.append(notice)
-  async function move(step){
-    if(s.position!==index) return
+  async function move(target){
+    if(s.position!==index||index===target||attempt!==s) return
     media.stop()
-    s.position+=step
+    s.position=target
     await saveProgress()
     if(attempt===s) renderActiveQuestion()
   }
-  if(index>0) bottom.append(button('上一題',()=>move(-1)))
-  if(index+1<items.length) bottom.append(button('下一題',()=>move(1),'primary'))
-  bottom.append(review||results?button('完成',exit):button('交卷',submitTest,'primary'))
-  window.scrollTo(0,0)
+  const prev=button('上一題',()=>move(index-1))
+  prev.prepend(icon('left'))
+  prev.disabled=index===0
+  bottom.append(prev)
+  const actions=el('div','',{className:'line'})
+  if(review) actions.append(button('完成',exit))
+  if(index+1<items.length){
+    const next=button('下一題',()=>move(index+1),'primary')
+    next.append(icon('right'))
+    actions.append(next)
+  }else if(!review) actions.append(button('完成並交卷評分',submitTest,'finish'))
+  bottom.append(actions)
 }
 window.visualViewport?.addEventListener('resize',()=>{
   document.documentElement.style.setProperty('--screen',visualViewport.height+'px')
@@ -317,21 +551,30 @@ document.addEventListener('visibilitychange',handle(()=>{
 window.addEventListener('online',handle(()=>{if($('install').hidden) return refresh()}))
 async function boot(){
   if(!navigator.serviceWorker) throw Error('請用 HTTPS 開啟。')
-  if(!installed && !(await sync.pointers()).active && !sessionStorage.getItem('stay')){
+  if(!installed && (/iPad|iPhone/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1) && !(await sync.pointers()).active && !sessionStorage.getItem('stay')){
     $('install').hidden=false
     $('status').textContent='請選擇開啟方式'
     $('stay').onclick=handle(()=>{sessionStorage.setItem('stay','1');$('install').hidden=true;return boot()})
     return
   }
   if(installed) navigator.storage?.persist?.().catch(()=>{})
-  if(navigator.serviceWorker.controller) {
+  if(controlled()) {
     await refresh()
     if(!navigator.onLine) return
   }
   try{
-    await navigator.serviceWorker.register('/sw.js',{scope:'/',type:'module',updateViaCache:'none'})
-    if(!navigator.serviceWorker.controller){
-      await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('啟動逾時')),15000))])
+    const registration=await navigator.serviceWorker.register(workerURL,{scope:base,type:'module',updateViaCache:'none'})
+    if(!controlled()){
+      const worker=registration.installing??registration.waiting??registration.active
+      if(!worker) throw Error('找不到離線程式，請重新載入。')
+      if(worker.state!=='activated') await new Promise((resolve,reject)=>{
+        const timeout=setTimeout(()=>reject(Error('啟動逾時，請關閉舊分頁再開啟。')),15000)
+        worker.onstatechange=()=>{
+          if(!['activated','redundant'].includes(worker.state)) return
+          clearTimeout(timeout)
+          worker.state==='activated'?resolve():reject(Error('離線程式安裝失敗，請重新載入。'))
+        }
+      })
       if(!attempt&&!sessionStorage.getItem('starting')){
         sessionStorage.setItem('starting','1')
         location.reload()
@@ -342,5 +585,5 @@ async function boot(){
     throw e
   }
 }
-$('retry').onclick=handle(()=>navigator.serviceWorker?.controller?refresh():boot())
+$('retry').onclick=handle(()=>controlled()?refresh():boot())
 boot().catch(problem)

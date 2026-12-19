@@ -2,27 +2,63 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0d4d58">
-<title>Eagle English</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#4f46e5">
+<title>Eagle English · English Listening Master</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="app.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
-<header><img src="icons/icon-192.png" alt="" width="44" height="44"><b>Eagle English</b><span id="status" role="status">正在檢查教材…</span></header>
+<header><div class="bar">
+<button class="brand" id="brand"><span class="logo" data-icon="phones"></span><span>English Listening Master<small>英文聽力測驗與口音訓練</small></span></button>
+<nav><button id="nav-test" data-icon="play" aria-pressed="true">聽力測驗</button>
+<button id="nav-errors" data-icon="book" aria-pressed="false">錯誤回收區 <span id="error-count" hidden></span></button>
+<button id="settings" data-icon="gear" aria-label="設定"><span>設定</span></button></nav>
+</div></header>
 <main>
-<section id="install" hidden><h2>加入主畫面</h2><p>在 Safari 點「分享」→「加入主畫面」，連上 Wi-Fi 後從新圖示開啟，等待 Ready offline。Safari 和主畫面的下載與成績可能各自獨立。</p><button id="stay">留在 Safari 開始練習</button></section>
-<section id="download"><progress id="meter" value="0" max="1"></progress><small id="bytes"></small><p id="message" role="alert"></p><button id="retry" hidden>Retry · 重試</button></section>
-<div id="home" hidden>
+<section id="install" class="card" hidden><h2>加入主畫面</h2><p>在 Safari 點「分享」→「加入主畫面」，再從圖示開啟並等待 Ready offline。Safari 和主畫面的練習紀錄可能各自獨立。</p><button class="primary" id="stay">留在 Safari 開始練習</button></section>
+<section id="download" class="card">
+  <b id="status" role="status">正在檢查教材…</b><progress id="meter" value="0" max="1"></progress><small id="bytes"></small>
+  <p id="message" role="alert"></p><button class="primary" id="retry" hidden>重試</button>
+</section>
+<div id="home" class="stack" hidden>
+<section class="hero">
+  <span class="watermark" data-icon="ear"></span>
+  <span id="badge">20 QUESTIONS TEST</span>
+  <h1 id="headline">準備開始英語聽力挑戰</h1>
+  <p id="intro">系統將從選定的週次隨機挑選題目，以不同口音朗讀。請仔細聽句子，選出正確的對應單字。</p>
+  <div class="chips"><span id="quantity" data-icon="check">一次測驗 20 題</span><span data-icon="world">美式、英式、澳式隨機發音</span><span data-icon="list">交卷後統一評分與檢討</span></div>
+</section>
 <div id="attempts"></div>
-<section><h1>今天練哪幾週？</h1><div id="weeks"></div><p id="count"></p><div id="words"></div></section>
-<section><h2>選擇練習</h2><label>題數 <select id="limit"><option>5</option><option selected>10</option><option>20</option><option value="99999">全部</option></select></label><div id="activities"></div><p id="availability"></p></section>
-<details id="keyboard" open><summary>家長協助 · 第一次拼字前</summary>
-<p>到「設定」→「一般」→「鍵盤」，關閉自動修正、預測、行內預測和檢查拼字。切到英文鍵盤，試打 <b>grpae</b>，確認沒有提示或自動改字。</p>
-<input lang="en" autocorrect="off" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="試打 grpae" aria-label="鍵盤試打">
-</details><details><summary>這台裝置的練習紀錄</summary><div id="scores"></div></details>
+<section class="card config">
+  <h2 data-icon="sliders">測驗參數設定</h2>
+  <div class="columns">
+    <div><h3>練習方式 (Practice Mode)</h3><div id="activities"></div></div>
+    <div><label for="limit">測驗題數 (Questions)</label>
+      <select id="limit"><option value="5">5 題</option><option value="10">10 題</option><option selected value="20">20 題</option><option value="99999">全部題目</option></select>
+      <h3>選擇週次 (Weeks)</h3><div id="weeks"></div>
+    </div>
+  </div>
+  <div class="actions">
+    <details><summary id="count"></summary><p id="words"></p></details>
+    <button class="primary" id="start" data-icon="right"><span>開始測驗</span></button>
+  </div>
+  <p id="availability"></p>
+</section>
 </div>
-<section id="practice" hidden></section>
-</main></body></html>
+<section id="practice" class="stack" hidden></section>
+<section id="errors" class="stack" hidden>
+  <div class="card"><h2 data-icon="book">錯誤回收區</h2><p id="summary"></p></div>
+  <div id="error-list" class="reviews"></div>
+</section>
+</main>
+<dialog id="preferences"><div class="actions"><h2 data-icon="gear">設定與練習紀錄</h2><button id="close" aria-label="關閉">✕</button></div>
+<p id="offline"></p>
+<p>使用系統內建英文語音，從裝置可用的美式、英式和澳式口音中隨機選取。離線使用前請先安裝英文語音。</p>
+<details><summary>家長協助 · 第一次拼字前</summary>
+<p>到「設定」→「一般」→「鍵盤」，關閉自動修正、預測、行內預測和檢查拼字。切到英文鍵盤，試打 grpae，確認沒有提示或自動改字。</p>
+<input lang="en" autocorrect="off" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="試打 grpae" aria-label="鍵盤試打">
+</details><h3>這台裝置的練習紀錄</h3><div id="scores"></div></dialog>
+</body></html>
