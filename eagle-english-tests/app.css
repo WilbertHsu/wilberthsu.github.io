@@ -45,6 +45,8 @@ dialog p,#install p,dialog details{margin:16px 0;font-size:14px}#scores{max-heig
 .numbers .answered{background:#e0e7ff;color:#4338ca}.numbers button[aria-current=true]{background:var(--brand);color:white;box-shadow:0 0 0 3px #c7d2fe}
 .player{text-align:center;padding:32px;border-radius:24px;display:grid;justify-items:center;gap:18px}
 .player img{max-width:100%;height:min(25vh,195px);object-fit:contain}.player h2{font-size:26px;display:block}
+.playback{display:grid;justify-items:center;gap:inherit}
+.playback .wave{grid-row:1}
 .wave{display:flex;gap:6px;align-items:center;height:36px;opacity:.4}.wave i{background:var(--brand);height:8px;width:6px;border-radius:8px}
 .playing .wave{opacity:1}.playing i{animation:wave .48s ease-in-out infinite alternate}.wave i:nth-child(even){animation-delay:-.3s}.wave i:nth-child(3){animation-delay:-.6s}
 @keyframes wave{to{height:34px}}
@@ -76,4 +78,25 @@ input{font-size:20px;width:100%;margin-top:8px}.bottom{padding:16px}.bottom butt
 @media(max-width:740px){.columns{grid-template-columns:1fr}.brand small,#settings span{display:none}.brand{font-size:15px}.logo{height:34px;width:34px}.bar{padding-inline:12px;gap:6px}nav{gap:1px}header button{padding-inline:6px;font-size:13px}.hero{padding:24px}.hero h1{font-size:26px}.chips{gap:6px}.config .actions{flex-direction:column;align-items:stretch}.stack{gap:16px}main{padding-top:20px}}
 @media(max-width:580px){.options{grid-template-columns:1fr;gap:9px}.brand>span:last-child{display:none}.options button,.bottom button{padding:9px 12px}.player,.progress,.review,.bottom{padding:14px}.player{gap:10px}.bottom{gap:5px}.listen{width:76px;height:76px}.prompt p{font-size:17px;padding:12px}.score{padding:20px}.score h2{font-size:20px}.hero p{font-size:14px}.chips span{font-size:11px}.config{padding:16px}.bar{height:56px}nav button{gap:4px}}
 @media(max-height:750px){main{padding-top:16px}.player{gap:10px;padding:14px}.listen{width:72px;height:72px}.wave{height:22px}.stack{gap:14px}.progress{padding:12px}.prompt{padding-top:6px}.prompt p{padding:10px}.options button{padding-block:9px}}
+/* Keep the prompt, all choices and navigation together on tablet screens. */
+@media(min-width:581px) and (max-height:980px){
+  main:has(#practice:not([hidden])>.progress){padding-block:12px max(12px,env(safe-area-inset-bottom))}
+  #practice:has(>.progress){gap:clamp(10px,1.8vh,18px)}
+  .progress{flex-direction:row;align-items:center;padding:10px 18px}
+  .player{padding:clamp(12px,2vh,20px) 20px;gap:12px}
+  .playback{display:flex;align-items:center;gap:20px}
+  .playback .listen{width:clamp(68px,10vh,88px);height:clamp(68px,10vh,88px)}
+  .playback .speeds button{min-height:44px;padding-inline:12px}
+  .prompt{padding-top:10px}
+  .prompt p{max-width:100%;padding:10px 16px;margin-top:6px}
+  .options{gap:12px;margin-top:8px}
+  .bottom{padding:10px 16px}
+}
+@media(min-width:581px) and (max-height:660px){
+  .player{gap:8px;padding:10px 16px}
+  .prompt{padding-top:0;border:0}
+  .prompt small,.question-label{display:none}
+  .prompt p,.options{margin-top:0}
+  .progress,.bottom{padding-block:6px}
+}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

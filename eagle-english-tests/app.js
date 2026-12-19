@@ -430,12 +430,14 @@ function renderActiveQuestion(){
       accent.textContent=label+'發音'
     }}))
   }
-  function audio(text){
+  function audio(){
+    const text=speechText(q)
+    const playback=el('div','',{className:'playback'})
     const wave=el('div','',{className:'wave'})
     for(let i=0;i<5;i++)wave.append(el('i'))
     const play=button('',()=>showMedia(text,true),'primary listen')
     play.append(icon('speaker'))
-    play.setAttribute('aria-label','播放題目')
+    play.setAttribute('aria-label',review?'重聽單字':'播放題目')
     const speeds=el('div','播放速度',{className:'speeds'})
     for(const rate of [.75,1,1.25]){
       const b=button(rate.toFixed(rate===1?1:2)+'×',()=>{
@@ -446,12 +448,14 @@ function renderActiveQuestion(){
       b.setAttribute('aria-pressed',speed===rate)
       speeds.append(b)
     }
-    content.append(wave,play,speeds)
+    playback.append(play,wave,speeds)
+    content.append(playback)
+    showMedia(text)
   }
   if(review){
     const l=q.lesson
     content.append(el('h2',l.spelling+' · '+l.zhTW))
-    audio(l.spelling)
+    audio()
     content.append(el('p',l.definition))
     for(const e of l.examples) content.append(el('p',e.text),button('▶ 朗讀例句',()=>showMedia(e.text,true)))
   }else if(skipped){
@@ -470,13 +474,11 @@ function renderActiveQuestion(){
     }else if(q.kind==='definition'){
       content.append(el('small','英文定義 (Definition)'),el('h2',q.clue))
     }else{
-      const text=speechText(q)
-      audio(text)
+      audio()
       if(listening) fillBlank()
       else question.textContent='Write the word you hear.'
       prompt.append(el('small',listening?'聽力句子（單字填空）':'聽寫練習'),question)
       content.append(prompt)
-      showMedia(text)
     }
     function record(value){
       s.answers[id]=value
