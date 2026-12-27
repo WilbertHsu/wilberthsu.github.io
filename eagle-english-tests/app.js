@@ -1,6 +1,6 @@
 import { activities, select, grade, shuffle, blank, definitionChoices, speechText, reviewRows, mistakesOf } from './practice.js'
-import { player } from './media.js'
-import { base, database, attempts, cacheFiles, isMedia } from './storage.js'
+import { player, englishVoices, voiceId, voiceLabel, locale, chooseVoice, chirpClient, questionPicker, localVoiceIds } from './media.js'
+import { base, database, attempts, cacheFiles, isMedia, scope } from './storage.js'
 import { synchronizer } from './sync.js'
 
 const $=id=>document.getElementById(id)
@@ -20,7 +20,38 @@ const media=player(async hash=>{
   const f=release.r.files.find(f=>isMedia(f)&&f.sha256===hash)
   return f && cache.read(release.id,f)
 })
+const preview=player()
+const chirp=chirpClient()
+const pickGoogleAccent=questionPicker(),pickGoogleVoice=questionPicker(),pickLocalVoice=questionPicker()
+const usingGoogle=()=>$('tts-source').value==='google'
+function googleSelection(id,pick,question){
+  const select=$(id)
+  if(select.value!=='random')return select.value
+  return pick(Array.from(select.options,o=>o.value).filter(value=>value!=='random'),question)
+}
+function googleOptions(question){
+  if(!usingGoogle())return
+  const lang=googleSelection('google-accent',pickGoogleAccent,question)
+  const voice=googleSelection('google-voice',pickGoogleVoice,question)
+  return {clip:chirp.clip,lang,voice,key:$('google-key').value.trim()}
+}
+const voiceKey='eagle-voice:'+base
+const accentKey='eagle-local-accent:'+base
+let preference='auto',localAccent='all'
+try{
+  preference=localStorage.getItem(voiceKey)||'auto'
+  localAccent=localStorage.getItem(accentKey)||'all'
+}catch{}
+function speechOptions(question){
+  let local=preference
+  if(preference==='shuffle'){
+    const voices=globalThis.speechSynthesis?.getVoices()??[]
+    local=pickLocalVoice(localVoiceIds(voices,localAccent),question)??'auto'
+  }
+  return {preference:local,google:googleOptions(question)}
+}
 const art={
+  reload:'M20 4v6h-6M20 10a8.5 8.5 0 1 0 0 5',
   phones:'M3 15v-3a9 9 0 0 1 18 0v3M3 14h5v7H5a2 2 0 0 1-2-2zM21 14h-5v7h3a2 2 0 0 0 2-2z',
   play:'M6 4v16l13-8z',
   book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
@@ -52,7 +83,7 @@ function icon(name){
 for(const node of document.querySelectorAll('[data-icon]')) node.prepend(icon(node.dataset.icon))
 let mode='listening',view='test'
 const modes={
-  listening:['phones','英語聽力挑戰','系統將從選定的週次隨機挑選題目，以不同口音朗讀。請仔細聽句子，選出正確的對應單字。'],
+  listening:['phones','英語聽力挑戰','題目會從選定的週次隨機抽出。請仔細聽句子，選出正確的對應單字。'],
   definition:['book','讀定義選字挑戰','讀懂英文定義，從下方選項選出符合的單字。每題的干擾選項從整份題庫隨機抽取。'],
   dictation:['pencil','英語聽寫挑戰','仔細聽單字和辨義句，再輸入正確的英文拼字。可以重播或放慢速度。'],
   picture:['picture','看圖拼字挑戰','觀察圖片，輸入正確的英文單字。'],
@@ -150,7 +181,9 @@ function reviewCard(row,score){
     const text=row.kind==='dictation'?row.prompt:row.sentence
     const fail=()=>{notice.textContent='無法朗讀，請確認已安裝英文語音。'}
     notice.textContent=''
-    if(await media.show(text,{speed,manual:true,onError:fail})==='failed') fail()
+    if(await media.show(text,{speed,...speechOptions(row),manual:true,onError:fail,
+      onFallback:reason=>{notice.textContent=reason+'改用本機語音。'}
+    })==='failed') fail()
   })
   replay.prepend(icon('speaker'))
   tools.append(replay)
@@ -197,7 +230,102 @@ async function navigate(next){
 }
 $('brand').onclick=$('nav-test').onclick=handle(()=>navigate('test'))
 $('nav-errors').onclick=handle(()=>navigate('errors'))
-$('settings').onclick=handle(async()=>{await scoreHistory();$('preferences').showModal()})
+function voiceOptions(){
+  $('local-filter').hidden=usingGoogle()||preference!=='shuffle'
+  if(usingGoogle()){
+    $('voice-note').textContent=!$('google-key').value.trim()?'尚未填入金鑰，目前使用本機語音。':
+      $('google-voice').value==='random'?'每題從四種聲音抽選。同題重播保留聲音，按「試聽」可換聲音。':
+      '按「試聽」確認聲音，關閉設定即可用於練習。'
+    return
+  }
+  const voices=globalThis.speechSynthesis?.getVoices()??[]
+  const local=englishVoices(voices)
+  const name=v=>voiceLabel(v)+' · '+v.name
+  const automatic=chooseVoice(voices)?.voice
+  const picker=$('voice')
+  picker.replaceChildren(new Option('自動'+(automatic?' · '+name(automatic):' · 系統英文'),'auto'),
+    new Option('隨機聲音','shuffle'),
+    new Option('隨機口音（美式、英式、澳式）','random'),
+    ...local.map(v=>new Option(name(v),voiceId(v))))
+  picker.value=preference
+  const missing=picker.selectedIndex<0
+  if(missing) picker.value='auto'
+  const filter=$('local-accent')
+  const languages=new Map(local.map(v=>[locale(v),voiceLabel(v)]))
+  filter.replaceChildren(new Option('所有英文口音','all'),
+    ...Array.from(languages,([lang,label])=>new Option(label,lang)))
+  filter.value=languages.has(localAccent)?localAccent:'all'
+  const count=localVoiceIds(local,localAccent).length
+  $('voice-note').textContent=!local.length?'請先試聽。若無法播放，請在裝置上安裝英文語音。':
+    missing?'找不到上次選擇的語音，暫時使用自動選擇。':
+    preference==='shuffle'&&count===1?'此範圍只有一個聲音，請改選其他口音或安裝更多英文語音。':
+    preference==='shuffle'?'每題從 '+count+' 個聲音抽選。同題重播保留聲音，按「試聽」可換聲音。':
+    '只列出裝置上的英文語音。可試聽不同聲音，選擇會自動儲存。'
+}
+globalThis.speechSynthesis?.addEventListener('voiceschanged',()=>{
+  if($('preferences').open&&!usingGoogle()) voiceOptions()
+})
+function stopSpeech(){
+  preview.stop()
+  media.stopSpeech()
+  panel.querySelector('.playing')?.classList.remove('playing')
+}
+function updateSource(){
+  stopSpeech()
+  $('google-settings').hidden=$('fallback-note').hidden=!usingGoogle()
+  $('voice').hidden=usingGoogle()
+  voiceOptions()
+}
+function clearGoogle(){
+  $('google-key').value=''
+  $('tts-source').value='local'
+  chirp.clear()
+  updateSource()
+}
+$('tts-source').onchange=updateSource
+$('google-voice').onchange=$('google-accent').onchange=updateSource
+$('google-key').oninput=()=>{chirp.clear();updateSource()}
+$('clear-key').onclick=clearGoogle
+$('google-site').textContent=location.origin+'/*'
+$('key-guide').onclick=()=>{
+  const steps=$('key-steps')
+  steps.hidden=!steps.hidden
+  $('key-guide').setAttribute('aria-expanded',!steps.hidden)
+  $('key-guide').textContent=steps.hidden?'如何申請金鑰？':'收起申請指引'
+}
+window.addEventListener('pagehide',clearGoogle)
+clearGoogle()
+$('voice').onchange=$('local-accent').onchange=event=>{
+  stopSpeech()
+  if(event.target===$('voice'))preference=$('voice').value
+  else localAccent=$('local-accent').value
+  voiceOptions()
+  try{
+    localStorage.setItem(voiceKey,preference)
+    localStorage.setItem(accentKey,localAccent)
+  }catch{
+    $('voice-note').textContent='無法儲存語音偏好，這次開啟期間仍可使用。'
+  }
+}
+$('preview').onclick=handle(async()=>{
+  stopSpeech()
+  const note=$('voice-note')
+  let fallback=''
+  const fail=()=>{note.textContent=fallback+'無法試聽，請確認已安裝英文語音，或改選其他聲音。'}
+  const sample='Grape. Would you like a green grape?'
+  note.textContent=sample
+  if(await preview.show(sample,{...speechOptions(),manual:true,onError:fail,
+    onLoading:()=>{note.textContent='正在合成 Google 語音…'},
+    onFallback:reason=>{fallback=reason+'改用本機語音。';note.textContent=fallback},
+    onVoice:(label,name)=>{note.textContent=fallback+[label,name,sample].filter(Boolean).join(' · ')}})==='failed') fail()
+})
+$('preferences').onclose=()=>preview.stop()
+$('settings').onclick=handle(async()=>{
+  await scoreHistory()
+  voiceOptions()
+  reloadStatus()
+  $('preferences').showModal()
+})
 $('close').onclick=()=>$('preferences').close()
 function results(s){
   const score=grade(items,s.answers,s.failures)
@@ -239,6 +367,7 @@ async function show(saved){
     $('retry').hidden=true
   }
   $('offline').textContent=$('status').textContent+' · '+$('bytes').textContent
+  $('version').textContent='教材版本 '+saved.id.slice(0,8)
   $('download').hidden=view!=='test'||(ready&&!$('message').textContent)
   home.hidden=view!=='test'
   const choices=[...new Set(saved.bank.flatMap(l=>l.occurrences.map(o=>o.week)))].sort((a,b)=>a-b)
@@ -287,17 +416,29 @@ async function show(saved){
   await attemptsList()
 }
 $('start').onclick=handle(()=>startTest(mode))
-async function refresh(){
-  if(updating) return
+function reloadStatus(message){
+  $('reload').disabled=!!attempt||starting||updating
+  const newer=release&&document.querySelector('base')&&new URL(document.baseURI).pathname!==scope(release.id)
+  $('reload-note').textContent=attempt||starting?'請先結束練習或離開成績頁，再重新載入。':
+    updating?'正在檢查版本與驗證教材…':message||
+    (newer?'新版已下載，請重新載入以套用。':'連網檢查更新並重新開啟，保留練習紀錄。')
+}
+$('reload').onclick=handle(()=>refresh(true))
+async function refresh(reload=false){
+  if(updating||reload&&(attempt||starting)) return
+  if(reload&&!navigator.onLine&&!localLaunch) return reloadStatus('目前離線，請連網後再重新載入。')
+  if(reload&&!controlled()) return location.reload()
   updating=true
+  reloadStatus()
   $('message').textContent=''
   $('retry').hidden=true
+  let feedback
   try{
     const local=first?await sync.open():await sync.audit((await sync.pointers()).active)
     first=false
     await show(local)
     await locked(async()=>{
-      if(navigator.onLine||localLaunch) await sync.update()
+      if(reload||navigator.onLine||localLaunch) await sync.update()
       else await sync.activate()
       const p=await sync.pointers()
       const saved=await sync.audit(p.active)
@@ -306,22 +447,29 @@ async function refresh(){
       if(localLaunch&&saved.complete&&!p.pending&&location.pathname==='/start/')
         history.replaceState(null,'','/')
       if(saved.complete) await sync.cleanup()
-      if(p.pending) $('message').textContent='更新已暫存，等練習結束或重新開啟後套用。'
+      if(p.pending){
+        feedback=$('message').textContent='更新已暫存，請結束其他視窗的練習或關閉舊分頁後重試。'
+      }else if(reload&&$('preferences').open&&!attempt&&!starting){
+        if(!saved.complete) throw Error('教材尚未下載完成，請重試。')
+        location.reload()
+      }
     })
   }catch(e){
     $('message').textContent=(release?'保留現有教材。':'Connect to finish downloading · ')+e.message
+    feedback=e instanceof TypeError?'無法檢查更新，請確認網路連線後重試。':$('message').textContent
     $('retry').hidden=false
     if(!release) $('status').textContent='需要連線'
     else if(!attempt) await show(await sync.audit(release.id))
   }finally{
     updating=false
+    reloadStatus(feedback)
     $('download').hidden=view!=='test'||!!release&&!$('message').textContent
   }
 }
 async function startTest(kind){
   if(attempt||starting) return
   starting=true
-  try{await begin(kind)}finally{starting=false}
+  try{await begin(kind)}finally{starting=false;reloadStatus()}
 }
 async function begin(kind){
   const saved=await sync.audit(release.id)
@@ -387,7 +535,7 @@ function renderActiveQuestion(){
   const close=button('✕',exit,'close')
   close.setAttribute('aria-label','離開練習')
   const counter=el('div')
-  const accent=el('span',listening||q.kind==='dictation'||review?'隨機口音':activities[q.kind],{className:'tag'})
+  const accent=el('span',listening||q.kind==='dictation'||review?'英文發音':activities[q.kind],{className:'tag'})
   const instruction={listening:'請聽句子並選出目標單字',dictation:'請聽發音並拼出單字',definition:'請讀英文定義並選出單字',picture:'請看圖並拼出單字',review:'單字複習'}
   counter.append(el('span','題目 '+(index+1)+' / '+items.length,{className:'pill'}),accent,el('b',instruction[q.kind]))
   info.append(close,counter)
@@ -410,7 +558,7 @@ function renderActiveQuestion(){
     notice.replaceChildren()
     const status=value=>{
       if(!content.isConnected||value==='cancelled') return
-      if(value==='play'){quiet();notice.textContent='請點喇叭播放。';return}
+      if(value==='play'){quiet();accent.textContent='英文發音';notice.textContent='請點喇叭播放。';return}
       if(value==='failed'){
         quiet()
         s.failures[id]='failed'
@@ -425,9 +573,18 @@ function renderActiveQuestion(){
         }))
       }else if(s.failures[id]==='failed'){delete s.failures[id];saveProgress()}
     }
-    status(await media.show(source,{manual,speed,image,onError:status,onEnd:quiet,onVoice:label=>{
-      content.classList.add('playing')
-      accent.textContent=label+'發音'
+    let fallback=''
+    status(await media.show(source,{manual,speed,image,...(image?{}:speechOptions(q)),
+      onError:status,onEnd:quiet,
+      onLoading:()=>{accent.textContent='Google 合成中…'},
+      onFallback:reason=>{
+        fallback='本機 · '
+        accent.textContent='本機語音'
+        notice.textContent=reason+'改用本機語音。'
+      },
+      onVoice:label=>{
+        content.classList.add('playing')
+        accent.textContent=fallback+label+'發音'
     }}))
   }
   function audio(){
@@ -562,7 +719,7 @@ async function heartbeat(){
 }
 setInterval(handle(heartbeat),15000)
 document.addEventListener('visibilitychange',handle(()=>{
-  if(document.hidden) media.stop()
+  if(document.hidden){media.stop();preview.stop()}
   return heartbeat()
 }))
 window.addEventListener('online',handle(()=>{if($('install').hidden) return refresh()}))

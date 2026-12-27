@@ -28,8 +28,8 @@
   <span class="watermark" data-icon="ear"></span>
   <span id="badge">20 QUESTIONS TEST</span>
   <h1 id="headline">準備開始英語聽力挑戰</h1>
-  <p id="intro">系統將從選定的週次隨機挑選題目，以不同口音朗讀。請仔細聽句子，選出正確的對應單字。</p>
-  <div class="chips"><span id="quantity" data-icon="check">一次測驗 20 題</span><span data-icon="world">美式、英式、澳式隨機發音</span><span data-icon="list">交卷後統一評分與檢討</span></div>
+  <p id="intro"></p>
+  <div class="chips"><span id="quantity" data-icon="check">一次測驗 20 題</span><span data-icon="world">可在設定中試聽與選擇口音</span><span data-icon="list">交卷後統一評分與檢討</span></div>
 </section>
 <div id="attempts"></div>
 <section class="card config">
@@ -55,8 +55,56 @@
 </section>
 </main>
 <dialog id="preferences"><div class="actions"><h2 data-icon="gear">設定與練習紀錄</h2><button id="close" aria-label="關閉">✕</button></div>
-<p id="offline"></p>
-<p>使用系統內建英文語音，從裝置可用的美式、英式和澳式口音中隨機選取。離線使用前請先安裝英文語音。</p>
+<section class="preference">
+  <label for="tts-source">英文語音</label>
+  <select id="tts-source" autocomplete="off">
+    <option value="local">本機 TTS · 可離線使用</option>
+    <option value="google">Google Chirp 3 HD · 需連網</option>
+  </select>
+  <div id="google-settings" hidden>
+    <div class="actions">
+      <label for="google-key">Google Cloud API 金鑰</label>
+      <button id="key-guide" aria-expanded="false" aria-controls="key-steps">如何申請金鑰？</button>
+    </div>
+    <ol id="key-steps" hidden>
+      <li>登入 <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">Google Cloud</a>，選取或建立專案，連結有效的<a href="https://console.cloud.google.com/billing" target="_blank" rel="noopener noreferrer">帳單帳戶</a>。</li>
+      <li>在同一專案啟用 <a href="https://console.cloud.google.com/apis/library/texttospeech.googleapis.com" target="_blank" rel="noopener noreferrer">Cloud Text-to-Speech API</a>。</li>
+      <li>在<a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">「API 和服務 → 憑證」</a>選「建立憑證 → API 金鑰」，建立專用標準金鑰，不勾選服務帳戶。</li>
+      <li>在「API 限制」只允許 Cloud Text-to-Speech API。建議在「應用程式限制」選「網站」，加入 <code id="google-site"></code>，儲存並複製金鑰。</li>
+      <li>貼上金鑰後按「試聽」。只有 Gemini API 權限的金鑰無法使用。</li>
+    </ol>
+    <div class="actions">
+      <input id="google-key" type="password" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="貼上 API 金鑰" maxlength="256">
+      <button id="clear-key">清除</button>
+    </div>
+    <small>試聽和練習朗讀時，金鑰與教材文字會直接送到 Google，可能<a href="https://cloud.google.com/text-to-speech/pricing" target="_blank" rel="noopener noreferrer">產生費用</a>。重新載入會清除金鑰，恢復本機朗讀。</small>
+    <div class="columns">
+      <div><label for="google-voice">聲音</label>
+        <select id="google-voice"><option value="Kore">Kore · 女聲</option><option value="random">隨機聲音</option><option value="Aoede">Aoede · 女聲</option><option value="Charon">Charon · 男聲</option><option value="Puck">Puck · 男聲</option></select>
+      </div>
+      <div><label for="google-accent">口音</label>
+        <select id="google-accent"><option value="random">隨機口音</option><option value="en-US">美式</option><option value="en-GB">英式</option><option value="en-AU">澳式</option></select>
+      </div>
+    </div>
+  </div>
+  <div class="actions">
+    <select id="voice" aria-label="本機英文語音"></select>
+    <small id="fallback-note" hidden>離線或無法連線時，改用本機語音。</small>
+    <button id="preview" data-icon="speaker">試聽</button>
+  </div>
+  <div id="local-filter" hidden>
+    <label for="local-accent">隨機聲音的口音範圍</label>
+    <select id="local-accent"></select>
+  </div>
+  <small id="voice-note" role="status"></small>
+</section>
+<section class="preference">
+  <div class="actions">
+    <div><h3 id="version">教材與版本</h3><small id="offline"></small></div>
+    <button id="reload" class="primary" data-icon="reload">重新載入</button>
+  </div>
+  <small id="reload-note" role="status"></small>
+</section>
 <details><summary>家長協助 · 第一次拼字前</summary>
 <p>到「設定」→「一般」→「鍵盤」，關閉自動修正、預測、行內預測和檢查拼字。切到英文鍵盤，試打 grpae，確認沒有提示或自動改字。</p>
 <input lang="en" autocorrect="off" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="試打 grpae" aria-label="鍵盤試打">

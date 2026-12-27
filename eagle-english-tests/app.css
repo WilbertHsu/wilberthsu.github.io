@@ -38,6 +38,20 @@ select{background:#f8fafc;border-color:#cbd5e1;width:100%;font-size:14px;font-we
 #message,.notice,#availability{color:var(--red);overflow-wrap:anywhere}#bytes,small,.muted{color:var(--muted);overflow-wrap:anywhere}
 dialog{color:inherit;width:min(92%,520px);max-height:85dvh}dialog::backdrop{background:#0f172a80}
 dialog p,#install p,dialog details{margin:16px 0;font-size:14px}#scores{max-height:30vh;overflow:auto}
+.preference{margin-top:16px;padding:16px 0;border-block:1px solid var(--border)}
+.preference+.preference{margin-top:0;border-top:0}
+.preference .actions{gap:10px}.preference button{flex:none;padding-inline:14px}
+.preference select{min-width:0;margin:0;font-size:16px}.preference h3{margin:0}
+.preference small{display:block;margin-top:5px}.preference [role=status]{margin-top:10px}
+#tts-source{margin-bottom:10px}
+#local-filter label{margin:10px 0 4px}
+#google-settings .columns{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 10px}
+#google-settings label{margin:0}#google-settings .columns label{margin-bottom:4px}
+#google-key{margin:0;font-size:16px;min-width:0}
+#key-guide{border:0;background:none;padding:0;color:var(--brand)}
+#key-steps{font-size:14px;margin:0 0 12px;padding-left:22px}#key-steps li+li{margin-top:6px}
+#google-settings a{color:var(--brand);text-underline-offset:2px}
+#fallback-note{margin:0}
 .line{gap:10px;flex-wrap:wrap}.progress>.line{flex-wrap:nowrap;flex:none}.progress b{display:block;font-size:14px;margin-top:5px}.tag,.pill{border-radius:6px;background:#f1f5f9;color:#475569;font-size:12px;font-weight:650;padding:3px 8px}
 .pill{background:var(--pale);border-radius:20px;color:var(--brand);margin-right:6px}
 .close{color:#64748b;border:0;font-size:18px}.numbers{gap:6px;overflow:auto;min-width:0;padding:6px;scrollbar-width:thin}
