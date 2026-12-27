@@ -77,6 +77,103 @@ export function validateLessons(lessons,r){
 export async function digest(bytes){
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('')
 }
+
+// Only completed practice records belong in this file. Its format and cache
+// name stay independent of the lesson manifest and the release cleanup cycle.
+const historyFormat='eagle-english-scores-v1'
+const historyDigest=scores=>digest(new TextEncoder().encode(JSON.stringify(scores)))
+function checkScores(scores){
+  const ids=new Set()
+  const count=n=>Number.isSafeInteger(n)&&n>=0
+  const texts=a=>Array.isArray(a)&&a.length>0&&a.every(validText)
+  const valid=Array.isArray(scores)&&scores.every(s=>{
+    if(!s||!validText(s.attemptId)||ids.has(s.attemptId)) return false
+    ids.add(s.attemptId)
+    const indexes=new Set()
+    return validText(s.releaseId)&&count(s.completed)&&s.completed<=8640000000000000&&
+      ['listening','picture','definition','dictation'].includes(s.activity)&&
+      Array.isArray(s.weeks)&&s.weeks.length&&s.weeks.every(positive)&&
+      [s.matched,s.graded,s.unavailable].every(count)&&s.matched<=s.graded&&
+      (s.mistakes===undefined||Array.isArray(s.mistakes)&&s.mistakes.every(m=>{
+        if(!m||!count(m.index)||indexes.has(m.index))return false
+        indexes.add(m.index)
+        return m.kind===s.activity&&['wrong','blank'].includes(m.status)&&
+          [m.word,m.translation,m.sentence,m.prompt].every(validText)&&typeof m.answer==='string'&&
+          texts(m.answers)&&(m.options==null||texts(m.options))&&
+          (m.imageHash==null||hashPattern.test(m.imageHash))
+      }))
+  })
+  if(!valid)throw Error('練習紀錄格式不符')
+}
+export async function readHistory(text){
+  const file=JSON.parse(text)
+  if(file?.format!==historyFormat)throw Error('請選擇 Eagle English 練習紀錄備份')
+  checkScores(file.scores)
+  if(file.sha256!==await historyDigest(file.scores))throw Error('備份檔案不完整')
+  return file.scores
+}
+export function historyBackup(db,storage=globalThis.caches){
+  const key=base+'__history__/scores.json'
+  const name='eagle-history:'+base
+  // Hold the last verified snapshot through a release change, even if the
+  // browser drops the on-disk mirror while downloading the new lesson files.
+  let retained=[]
+  const read=()=>db(['scores'],tx=>tx.all('scores'),'readonly')
+  async function encode(scores){
+    checkScores(scores)
+    return JSON.stringify({format:historyFormat,scores,sha256:await historyDigest(scores)})
+  }
+  // Matching IDs always retain the local record, including any deliberate
+  // mistake deletions. A partial import aborts as one transaction.
+  async function merge(scores){
+    checkScores(scores)
+    if(!scores.length)return 0
+    return db(['scores'],async tx=>{
+      let added=0
+      for(const score of scores){
+        if(await tx.get('scores',score.attemptId))continue
+        await tx.put('scores',score.attemptId,score)
+        added++
+      }
+      return added
+    })
+  }
+  async function reconcile(){
+    const cache=await storage.open(name)
+    const previous=await cache.match(key)
+    const text=previous&&await previous.text()
+    const saved=previous?await readHistory(text):[]
+    let scores=await read()
+    const existing=new Set(scores.map(s=>s.attemptId))
+    const expected=new Map(retained.map(s=>[s.attemptId,s]))
+    for(const score of saved)expected.set(score.attemptId,score)
+    const missing=[...expected.values()].filter(s=>!existing.has(s.attemptId))
+    const restored=await merge(missing)
+    if(missing.length){
+      scores=await read()
+      const verified=new Set(scores.map(s=>s.attemptId))
+      if(missing.some(s=>!verified.has(s.attemptId)))throw Error('無法核對練習紀錄')
+    }
+    if(scores.length){
+      const data=await encode(scores)
+      if(data!==text){
+        await cache.put(key,new Response(data,{headers:{'Content-Type':'application/json'}}))
+        if(await (await cache.match(key))?.text()!==data)throw Error('練習備份寫入失敗')
+      }
+    }
+    retained=scores
+    return {restored,total:scores.length}
+  }
+  let queue=Promise.resolve()
+  function protect(){
+    const locks=globalThis.navigator?.locks
+    if(locks)return locks.request(name,reconcile)
+    const task=queue.then(reconcile)
+    queue=task.catch(()=>{})
+    return task
+  }
+  return {protect,merge,exportFile:async()=>encode(await read())}
+}
 async function checked(response,f){
   if(!response || response.status!==200) return
   const data=new Uint8Array(await response.arrayBuffer())

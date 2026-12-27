@@ -57,6 +57,10 @@ dialog p,#install p,dialog details{margin:16px 0;font-size:14px}#scores{max-heig
 #usage-total{font-variant-numeric:tabular-nums}#usage-meter{height:9px;margin:6px 0}
 #usage-note{font-weight:600;color:#334155}
 #usage-alert{text-align:center;font-size:14px;font-weight:600;padding:5px 12px}
+#history-alert{background:#fef3c7;color:#854d0e;text-align:center;font-size:14px;padding:6px 12px}
+#history .actions{justify-content:flex-start;flex-wrap:wrap;margin-block:10px}
+#history small:empty{display:none}
+#history [role=status]{font-weight:600;color:#334155}
 #usage-alert,#usage.warning{color:#854d0e;background:#fef3c7;accent-color:#b45309}
 #usage-alert.blocked,#usage.blocked{color:#9f1239;background:#fff1f2;accent-color:var(--red)}
 #usage.warning #usage-note,#usage.blocked #usage-note,#usage-meter{color:inherit;accent-color:inherit}

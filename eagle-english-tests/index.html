@@ -18,6 +18,7 @@
 <button id="settings" data-icon="gear" aria-label="設定"><span>設定</span></button></nav>
 </div>
 <div id="usage-alert" role="status" hidden></div>
+<div id="history-alert" role="status" hidden></div>
 </header>
 <main>
 <section id="install" class="card" hidden><h2>加入主畫面</h2><p>在 Safari 點「分享」→「加入主畫面」，再從圖示開啟並等待 Ready offline。Safari 和主畫面的練習紀錄可能各自獨立。</p><button class="primary" id="stay">留在 Safari 開始練習</button></section>
@@ -119,5 +120,17 @@
 <details><summary>家長協助 · 第一次拼字前</summary>
 <p>到「設定」→「一般」→「鍵盤」，關閉自動修正、預測、行內預測和檢查拼字。切到英文鍵盤，試打 grpae，確認沒有提示或自動改字。</p>
 <input lang="en" autocorrect="off" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="試打 grpae" aria-label="鍵盤試打">
-</details><h3>這台裝置的練習紀錄</h3><div id="scores"></div></dialog>
+</details>
+<section class="preference" id="history">
+  <h3>練習紀錄與錯題</h3>
+  <small id="history-status" role="status"></small>
+  <div class="actions">
+    <button id="export-history" disabled>匯出備份</button>
+    <button id="import-history">匯入備份</button>
+    <input id="history-file" type="file" accept=".json,application/json" hidden>
+  </div>
+  <small>自動備份保存在此網站。換裝置或移除主畫面圖示前，請將備份存到「檔案」。匯入只補回缺少的練習。</small>
+  <small id="file-status" role="status"></small>
+  <div id="scores"></div>
+</section></dialog>
 </body></html>

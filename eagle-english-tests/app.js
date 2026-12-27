@@ -2,7 +2,7 @@ import { activities, select, grade, shuffle, blank, definitionChoices, speechTex
 import { player, englishVoices, voiceId, voiceLabel, locale, chooseVoice, chirpClient, questionPicker, localVoiceIds,
   speechUsage, usageWarning, usageLimit } from './media.js'
 import { base, database, attempts, cacheFiles, isMedia, scope } from './storage.js'
-import { synchronizer } from './sync.js'
+import { synchronizer, historyBackup, readHistory } from './sync.js'
 
 const $=id=>document.getElementById(id)
 const el=(tag,text='',props={})=>Object.assign(document.createElement(tag),{textContent:text},props)
@@ -16,6 +16,7 @@ const home=$('home'), panel=$('practice')
 const installed=navigator.standalone||matchMedia('(display-mode: standalone)').matches
 const localLaunch=location.hostname==='127.0.0.1'&&location.pathname==='/start/'
 const db=database(), cache=cacheFiles(), sessions=attempts(db)
+const historyStore=historyBackup(db)
 let release, weeks=[], attempt, items=[], updating=false, speed=1, saving=Promise.resolve(), first=true, starting=false
 const media=player(async hash=>{
   const f=release.r.files.find(f=>isMedia(f)&&f.sha256===hash)
@@ -154,15 +155,69 @@ async function attemptsList(){
 }
 async function scoreHistory(){
   const scores=await db(['scores'],tx=>tx.all('scores'),'readonly')
+  $('export-history').disabled=!scores.length
   scores.sort((a,b)=>b.completed-a.completed)
   $('scores').replaceChildren(...scores.map(s=>el('p',
     new Date(s.completed).toLocaleDateString()+' · W'+s.weeks.join(', ')+' · '+activities[s.activity]+'　'+(s.graded?s.matched+'/'+s.graded:'不計分'))))
-  if(!scores.length) $('scores').textContent='尚無練習紀錄'
+  if(!scores.length) $('scores').textContent='此入口尚無紀錄。若之前做過練習，請檢查原主畫面圖示或 Safari，從仍有紀錄的入口匯出備份。'
   const count=scores.reduce((n,s)=>n+(s.mistakes?.length??0),0)
   $('error-count').hidden=!count
   $('error-count').textContent=count
   return {scores,count}
 }
+async function protectHistory(){
+  const banner=$('history-alert'),note=$('history-status')
+  try{
+    const {restored,total}=await historyStore.protect()
+    note.textContent=total?'已在此入口備份 '+total+' 份練習及相關錯題。':'交卷後會自動備份成績和錯題。'
+    if(restored){
+      banner.textContent='已從本機備份補回 '+restored+' 份練習及相關錯題。'
+      banner.hidden=false
+    }else if(banner.dataset.failed)banner.hidden=true
+    delete banner.dataset.failed
+    return true
+  }catch{
+    banner.hidden=false
+    banner.dataset.failed='1'
+    banner.textContent=note.textContent='無法核對練習備份，已暫停更新。請到設定匯出備份，確認裝置空間後重試。'
+    return false
+  }
+}
+$('export-history').onclick=handle(async()=>{
+  const status=$('file-status')
+  try{
+    const data=await historyStore.exportFile()
+    const url=URL.createObjectURL(new Blob([data],{type:'application/json'}))
+    const link=el('a','',{href:url,download:'Eagle-English-'+new Date().toISOString().slice(0,10)+'.json'})
+    document.body.append(link)
+    link.click()
+    link.remove()
+    setTimeout(()=>URL.revokeObjectURL(url),60000)
+    status.textContent='請確認已將 JSON 檔案儲存到「檔案」。備份含作答內容，請妥善保管。'
+  }catch{status.textContent='匯出失敗，請保留原有資料並重試。'}
+})
+$('import-history').onclick=()=>$('history-file').click()
+$('history-file').onchange=handle(async event=>{
+  const file=event.target.files[0]
+  event.target.value=''
+  if(!file)return
+  const status=$('file-status')
+  let records
+  try{records=await readHistory(await file.text())}catch{
+    status.textContent='無法驗證檔案，請選擇完整的 Eagle English 練習備份。'
+    return
+  }
+  if(!confirm('備份有 '+records.length+' 份練習。只加入此入口缺少的紀錄，保留現有成績和錯題。確定匯入？'))return
+  let added
+  try{added=await historyStore.merge(records)}catch{
+    status.textContent='匯入失敗，未變更紀錄。請確認裝置空間後重試。'
+    return
+  }
+  status.textContent='已補回 '+added+' 份練習，略過 '+(records.length-added)+' 份重複紀錄。'
+  await protectHistory()
+  if(view==='errors')await renderErrors()
+  else await scoreHistory()
+})
 function highlight(text,word){
   const p=el('p',text)
   const i=text.toLowerCase().indexOf(word.toLowerCase())
@@ -192,6 +247,7 @@ function reviewCard(row,score){
   if(score) tools.append(button('刪除',async()=>{
     if(!confirm('刪除「'+row.word+'」這一筆錯題？原測驗成績會保留。')) return
     await sessions.removeMistake(score.attemptId,row.index)
+    await protectHistory()
     media.stop()
     await renderErrors()
   },'remove'))
@@ -201,7 +257,7 @@ function reviewCard(row,score){
     const img=el('img','',{alt:row.word,loading:'lazy'})
     const source=score?.releaseId??attempt.releaseId
     db(['releases'],tx=>tx.get('releases',source),'readonly').then(async manifest=>{
-      const file=manifest?.files.find(f=>f.sha256===row.imageHash&&f.path.startsWith('pictures/'))
+      const file=(manifest??release?.r)?.files.find(f=>f.sha256===row.imageHash&&f.path.startsWith('pictures/'))
       const data=file&&await cache.read(source,file)
       if(!data?.ok) return
       const blob=await data.blob()
@@ -466,16 +522,21 @@ $('reload').onclick=handle(()=>refresh(true))
 async function refresh(reload=false){
   if(updating||reload&&(attempt||starting)) return
   if(reload&&!navigator.onLine&&!localLaunch) return reloadStatus('目前離線，請連網後再重新載入。')
-  if(reload&&!controlled()) return location.reload()
   updating=true
   reloadStatus()
   $('message').textContent=''
   $('retry').hidden=true
   let feedback
   try{
+    const protectedHistory=await protectHistory()
+    if(reload&&!controlled()&&protectedHistory)return location.reload()
     const local=first?await sync.open():await sync.audit((await sync.pointers()).active)
     first=false
     await show(local)
+    if(!protectedHistory&&local?.bank){
+      feedback=$('history-status').textContent
+      return
+    }
     await locked(async()=>{
       if(reload||navigator.onLine||localLaunch) await sync.update()
       else await sync.activate()
@@ -486,6 +547,10 @@ async function refresh(reload=false){
       if(localLaunch&&saved.complete&&!p.pending&&location.pathname==='/start/')
         history.replaceState(null,'','/')
       if(saved.complete) await sync.cleanup()
+      if((reload||local?.id!==saved.id)&&!await protectHistory()){
+        feedback=$('history-status').textContent
+        return
+      }
       if(p.pending){
         feedback=$('message').textContent='更新已暫存，請結束其他視窗的練習或關閉舊分頁後重試。'
       }else if(reload&&$('preferences').open&&!attempt&&!starting){
@@ -559,6 +624,7 @@ async function submitTest(){
   try{
     await saveProgress()
     await sessions.submit(s,result,mistakesOf(reviewRows(items,s)))
+    await protectHistory()
     s.state='results'
     if(s===attempt) renderActiveQuestion()
   }finally{panel.inert=false}
@@ -752,7 +818,7 @@ async function heartbeat(){
   }else if(!home.hidden){
     await attemptsList()
     const p=await sync.pointers()
-    if(p.pending&&p.confirmed) await locked(()=>sync.activate())
+    if(p.pending&&p.confirmed&&await protectHistory())await locked(()=>sync.activate())
     const id=(await sync.pointers()).active
     if(id&&id!==release?.id) await show(await sync.audit(id))
   }
