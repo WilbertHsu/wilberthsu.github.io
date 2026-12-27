@@ -16,7 +16,9 @@
 <nav><button id="nav-test" data-icon="play" aria-pressed="true">聽力測驗</button>
 <button id="nav-errors" data-icon="book" aria-pressed="false">錯誤回收區 <span id="error-count" hidden></span></button>
 <button id="settings" data-icon="gear" aria-label="設定"><span>設定</span></button></nav>
-</div></header>
+</div>
+<div id="usage-alert" role="status" hidden></div>
+</header>
 <main>
 <section id="install" class="card" hidden><h2>加入主畫面</h2><p>在 Safari 點「分享」→「加入主畫面」，再從圖示開啟並等待 Ready offline。Safari 和主畫面的練習紀錄可能各自獨立。</p><button class="primary" id="stay">留在 Safari 開始練習</button></section>
 <section id="download" class="card">
@@ -97,6 +99,15 @@
     <select id="local-accent"></select>
   </div>
   <small id="voice-note" role="status"></small>
+  <div id="usage">
+    <div class="actions">
+      <h3>本月 Google 語音用量</h3>
+      <small id="usage-total"></small>
+    </div>
+    <progress id="usage-meter" aria-label="本月 Google 語音用量"></progress>
+    <small id="usage-note" role="status"></small>
+    <small>只估算此瀏覽器在本站的用量，含試聽。每月 1 日美國太平洋時間零時重設。</small>
+  </div>
 </section>
 <section class="preference">
   <div class="actions">

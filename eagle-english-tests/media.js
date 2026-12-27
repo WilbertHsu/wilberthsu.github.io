@@ -58,11 +58,50 @@ function googleError(status,body){
   return 'Google 語音暫時無法使用。'
 }
 
+export const usageWarning=700000,usageLimit=800000
+const billingPeriod=new Intl.DateTimeFormat('en-US',{
+  year:'numeric',month:'2-digit',timeZone:'America/Los_Angeles'
+})
+export function billingMonth(date){
+  const parts=billingPeriod.formatToParts(date)
+  return parts.find(p=>p.type==='year').value+'-'+parts.find(p=>p.type==='month').value
+}
+
+// Use a separate key in the existing IndexedDB metadata store. Read, check and
+// reserve in one write transaction so simultaneous tabs cannot spend the same balance.
+export function speechUsage(db,now=Date.now){
+  return (text='',signal)=>db(['activation'],async tx=>{
+    const month=billingMonth(now())
+    const key='chirp-usage:'+month
+    const saved=await tx.get('activation',key)
+    const state=saved===undefined?{used:0,blocked:false}:saved
+    if(!Number.isSafeInteger(state.used)||state.used<0||state.used>usageLimit||typeof state.blocked!=='boolean')
+      throw Error('語音用量紀錄異常')
+    let {used,blocked}=state
+    blocked=blocked||used===usageLimit
+    let allowed=false
+    if(text&&!blocked&&!signal?.aborted){
+      const total=used+Array.from(text).length
+      allowed=total<=usageLimit
+      if(allowed)used=total
+      // If a whole sentence won't fit, leave the counter accurate and stop for this month.
+      blocked=total>=usageLimit
+      await tx.put('activation',key,{used,blocked})
+    }
+    return {month,used,blocked,allowed}
+  },text?'readwrite':'readonly')
+}
+
 // Only audio lives in this page-scoped cache. A replay can start synchronously
 // during a tap even if the browser blocked the first asynchronous play().
-export function chirpClient(request=fetch,online=()=>globalThis.navigator?.onLine!==false){
+export function chirpClient(reserve,request=fetch,online=()=>globalThis.navigator?.onLine!==false){
   const clips=new Map()
   async function download(id,{key,lang,voice},text,signal){
+    // Count before sending. An aborted or failed request may already have reached Google.
+    const usage=await reserve(text,signal)
+    if(signal.aborted)throw Error()
+    if(!usage)return {error:'無法確認本月 Google 語音用量。'}
+    if(!usage.allowed)return {error:'本月 Google 語音已暫停。'}
     const response=await request('https://texttospeech.googleapis.com/v1/text:synthesize',{
       method:'POST',credentials:'omit',redirect:'error',referrerPolicy:'strict-origin',cache:'no-store',signal,
       headers:{'Content-Type':'application/json','x-goog-api-key':key},
@@ -74,7 +113,7 @@ export function chirpClient(request=fetch,online=()=>globalThis.navigator?.onLin
     const bytes=Uint8Array.from(atob(data.audioContent),c=>c.charCodeAt(0))
     if(signal.aborted||!bytes.length)throw Error()
     const blob=new Blob([bytes],{type:'audio/mpeg'})
-    clips.set(id,blob)
+    if(!usage.blocked)clips.set(id,blob)
     if(clips.size>48)clips.delete(clips.keys().next().value)
     return blob
   }

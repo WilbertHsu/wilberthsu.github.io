@@ -1,5 +1,6 @@
 import { activities, select, grade, shuffle, blank, definitionChoices, speechText, reviewRows, mistakesOf } from './practice.js'
-import { player, englishVoices, voiceId, voiceLabel, locale, chooseVoice, chirpClient, questionPicker, localVoiceIds } from './media.js'
+import { player, englishVoices, voiceId, voiceLabel, locale, chooseVoice, chirpClient, questionPicker, localVoiceIds,
+  speechUsage, usageWarning, usageLimit } from './media.js'
 import { base, database, attempts, cacheFiles, isMedia, scope } from './storage.js'
 import { synchronizer } from './sync.js'
 
@@ -21,7 +22,8 @@ const media=player(async hash=>{
   return f && cache.read(release.id,f)
 })
 const preview=player()
-const chirp=chirpClient()
+const readOrReserve=speechUsage(db)
+const chirp=chirpClient(updateUsage)
 const pickGoogleAccent=questionPicker(),pickGoogleVoice=questionPicker(),pickLocalVoice=questionPicker()
 const usingGoogle=()=>$('tts-source').value==='google'
 function googleSelection(id,pick,question){
@@ -270,17 +272,53 @@ function stopSpeech(){
   media.stopSpeech()
   panel.querySelector('.playing')?.classList.remove('playing')
 }
-function updateSource(){
-  stopSpeech()
+function renderSource(){
   $('google-settings').hidden=$('fallback-note').hidden=!usingGoogle()
   $('voice').hidden=usingGoogle()
   voiceOptions()
+}
+function updateSource(){
+  stopSpeech()
+  renderSource()
 }
 function clearGoogle(){
   $('google-key').value=''
   $('tts-source').value='local'
   chirp.clear()
   updateSource()
+}
+const characters=n=>n.toLocaleString('en-US')
+async function updateUsage(text,signal){
+  let usage
+  try{usage=await readOrReserve(text,signal)}catch{
+    // Don't send speech if the durable count can't be read or committed.
+    usage=null
+  }
+  const blocked=!usage||usage.blocked
+  const warning=usage?.used>=usageWarning
+  const message=!usage?'無法確認用量，已停用 Google 語音。請重新載入後再試。':
+    blocked?(usage.used===usageLimit?'已達 80 萬字元。':'本次朗讀會超過 80 萬字元。')+'本月改用本機 TTS。':
+    warning?'Google 語音用量已達 70 萬字元，剩餘 '+characters(usageLimit-usage.used)+' 字元。':''
+  const banner=$('usage-alert')
+  banner.hidden=!message
+  if(banner.textContent!==message)banner.textContent=message
+  $('usage').className=banner.className=blocked?'blocked':warning?'warning':''
+  $('usage-total').textContent=usage?characters(usage.used)+' / '+characters(usageLimit)+' 字元':''
+  $('usage-meter').hidden=!usage
+  $('usage-meter').max=usageLimit
+  $('usage-meter').value=usage?.used??0
+  const note=message||'剩餘 '+characters(usageLimit-usage.used)+' 字元。70 萬提醒，80 萬改用本機 TTS。'
+  if($('usage-note').textContent!==note)$('usage-note').textContent=note
+  $('tts-source').querySelector('[value="google"]').disabled=blocked
+  if(blocked&&(usingGoogle()||$('google-key').value)){
+    // Switch subsequent playback without cancelling the final authorized clip
+    // or interrupting the local fallback for the current question.
+    $('tts-source').value='local'
+    $('google-key').value=''
+    chirp.clear()
+    renderSource()
+  }
+  return usage
 }
 $('tts-source').onchange=updateSource
 $('google-voice').onchange=$('google-accent').onchange=updateSource
@@ -295,6 +333,7 @@ $('key-guide').onclick=()=>{
 }
 window.addEventListener('pagehide',clearGoogle)
 clearGoogle()
+updateUsage()
 $('voice').onchange=$('local-accent').onchange=event=>{
   stopSpeech()
   if(event.target===$('voice'))preference=$('voice').value
@@ -321,7 +360,7 @@ $('preview').onclick=handle(async()=>{
 })
 $('preferences').onclose=()=>preview.stop()
 $('settings').onclick=handle(async()=>{
-  await scoreHistory()
+  await Promise.all([scoreHistory(),updateUsage()])
   voiceOptions()
   reloadStatus()
   $('preferences').showModal()
@@ -707,6 +746,7 @@ window.visualViewport?.addEventListener('resize',()=>{
 })
 async function heartbeat(){
   if(document.hidden) return
+  updateUsage()
   if(attempt){
     try{await sessions.renew(attempt)}catch{suspend()}
   }else if(!home.hidden){

@@ -52,6 +52,14 @@ dialog p,#install p,dialog details{margin:16px 0;font-size:14px}#scores{max-heig
 #key-steps{font-size:14px;margin:0 0 12px;padding-left:22px}#key-steps li+li{margin-top:6px}
 #google-settings a{color:var(--brand);text-underline-offset:2px}
 #fallback-note{margin:0}
+#usage{margin-top:12px;padding:12px 14px;background:#f5f7fb;border-radius:12px;accent-color:var(--brand)}
+#usage .actions{flex-wrap:wrap;gap:4px}#usage small{margin-top:3px}
+#usage-total{font-variant-numeric:tabular-nums}#usage-meter{height:9px;margin:6px 0}
+#usage-note{font-weight:600;color:#334155}
+#usage-alert{text-align:center;font-size:14px;font-weight:600;padding:5px 12px}
+#usage-alert,#usage.warning{color:#854d0e;background:#fef3c7;accent-color:#b45309}
+#usage-alert.blocked,#usage.blocked{color:#9f1239;background:#fff1f2;accent-color:var(--red)}
+#usage.warning #usage-note,#usage.blocked #usage-note,#usage-meter{color:inherit;accent-color:inherit}
 .line{gap:10px;flex-wrap:wrap}.progress>.line{flex-wrap:nowrap;flex:none}.progress b{display:block;font-size:14px;margin-top:5px}.tag,.pill{border-radius:6px;background:#f1f5f9;color:#475569;font-size:12px;font-weight:650;padding:3px 8px}
 .pill{background:var(--pale);border-radius:20px;color:var(--brand);margin-right:6px}
 .close{color:#64748b;border:0;font-size:18px}.numbers{gap:6px;overflow:auto;min-width:0;padding:6px;scrollbar-width:thin}
